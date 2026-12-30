@@ -1,6 +1,6 @@
 // Jeu hors connexion : tout est gardé à l'installation. VERSION est remplacée à la publication.
 const VERSION = 'dev';
-const CACHE = 'voltige-' + VERSION;
+const CACHE = 'rayvolt-' + VERSION;
 const FILES = [
   './',
   'assets/icon-180.png',
@@ -37,7 +37,7 @@ self.addEventListener('install', (e) => {
 });
 self.addEventListener('activate', (e) => {
   // Le domaine est partagé avec d'autres jeux : ne toucher qu'aux caches de celui-ci.
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('voltige-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('rayvolt-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || !e.request.url.startsWith(self.registration.scope)) return;

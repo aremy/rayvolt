@@ -1,4 +1,4 @@
-# Voltige
+# Rayvolt
 
 Jeu de rubans de lumière : HTML, CSS et modules JavaScript, sans compilation. three.js est copié dans `vendor/`. Le README décrit le jeu.
 

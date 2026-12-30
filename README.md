@@ -1,8 +1,8 @@
-# Voltige
+# Rayvolt
 
 Duel de rubans de lumière sur une grille suspendue, vu de dessus en légère plongée. Téléphone, tablette et ordinateur, en français et en anglais. Gratuit, sans publicité, sans compte.
 
-**Jouer : <https://aremy.github.io/voltige/>**
+**Jouer : <https://aremy.github.io/rayvolt/>**
 
 ## Le jeu
 
@@ -22,7 +22,7 @@ Chaque engin laisse un ruban derrière lui. Toucher un ruban ou le bord élimine
 - **iPhone, iPad** : Partager → Sur l'écran d'accueil.
 - **Android, ordinateur** : menu du navigateur → Installer.
 
-Le jeu s'ouvre alors en plein écran et marche hors connexion. Les réglages restent dans le navigateur (`localStorage`, clé `voltige`). Aucun service extérieur n'est appelé.
+Le jeu s'ouvre alors en plein écran et marche hors connexion. Les réglages restent dans le navigateur (`localStorage`, clé `rayvolt`). Aucun service extérieur n'est appelé.
 
 ## Lancer chez soi
 

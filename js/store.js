@@ -1,5 +1,5 @@
-// Réglages gardés dans le navigateur (clé « voltige »).
-const KEY = 'voltige';
+// Réglages gardés dans le navigateur (clé « rayvolt »).
+const KEY = 'rayvolt';
 const base = { level: 1, rivals: 3, music: 1, sound: 1, played: 0 };
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { /* stockage indisponible */ }
