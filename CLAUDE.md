@@ -1,0 +1,30 @@
+# Voltige
+
+Jeu de rubans de lumière : HTML, CSS et modules JavaScript, sans compilation. three.js est copié dans `vendor/`. Le README décrit le jeu.
+
+| Fichier | Rôle |
+|---|---|
+| `js/engine.js` | Les règles, sans affichage ni son. Émet des événements dans `game.events` |
+| `js/ai.js` | Les trois niveaux d'adversaires |
+| `js/modes.js` | Ce qu'est une partie. **Le mode campagne viendra ici**, à côté de `arena` |
+| `js/view.js` | Rendu 3D, caméra, effets, couleurs (`HERO`, `FOES`) |
+| `js/main.js` | Écrans, commandes, boucle |
+| `js/sound.js`, `strings.js`, `store.js` | Sons et musique, textes, réglages |
+| `sw.js` | Hors connexion. Tout nouveau fichier doit y être listé (un test le vérifie) |
+
+## Décisions
+
+- **Pas d'allure de site web** : plein écran, menus de console (flèches, manette, doigt), pas de boutons arrondis ni de cartes.
+- **Création originale** : ne pas reprendre les noms, engins, décors ou musiques de Tron (Disney) ni de Nex Machina (Housemarque).
+- **Équité** : le joueur a un sursis de 0,11 s pour tourner au dernier moment, pas les rouges.
+- `prefers-reduced-motion` supprime secousses et ralenti.
+
+## Règles
+
+- Tout texte existe en français et en anglais. Lancer `npm test` après toute modification.
+- Essai dans un navigateur : ouvrir `/?essai`, puis `essai.game`, `essai.view`.
+
+## À décider plus tard
+
+- [ ] Mode campagne.
+- [ ] Difficulté : à ajuster après de vraies parties (`SPEED`, `BOOST`, `ai.js`).
