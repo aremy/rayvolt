@@ -16,6 +16,7 @@ Jeu de rubans de lumière : HTML, CSS et modules JavaScript, sans compilation. t
 
 - **Pas d'allure de site web** : plein écran, menus de console (flèches, manette, doigt), pas de boutons arrondis ni de cartes.
 - **Création originale** : ne pas reprendre les noms, engins, décors ou musiques de Tron (Disney) ni de Nex Machina (Housemarque).
+- **Vue** : de derrière la moto, virages relatifs (gauche, droite), radar pour voir le reste. L'auteur veut une impression de grandeur : tours géantes, horizon, caméra basse. La vue de dessus a été écartée.
 - **Équité** : le joueur a un sursis de 0,11 s pour tourner au dernier moment, pas les rouges.
 - `prefers-reduced-motion` supprime secousses et ralenti.
 

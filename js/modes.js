@@ -9,10 +9,10 @@ export const arena = {
   /** auto : un niveau d'IA pilote aussi le joueur (accueil, tests). */
   createRound({ level, rivals, auto = null, rng }) {
     const mid = H / 2;
-    const rows = { 1: [mid], 2: [mid - 8, mid + 8], 3: [mid - 11, mid, mid + 11] }[rivals];
+    const rows = { 1: [mid], 2: [mid - 12, mid + 12], 3: [mid - 18, mid, mid + 18] }[rivals];
     return new Game([
-      { x: 7, z: mid, dir: 0, team: 0, brain: auto === null ? null : LEVELS[auto]() },
-      ...rows.map((z) => ({ x: W - 8, z, dir: 2, team: 1, brain: LEVELS[level]() })),
+      { x: 12, z: mid, dir: 0, team: 0, brain: auto === null ? null : LEVELS[auto]() },
+      ...rows.map((z) => ({ x: W - 13, z, dir: 2, team: 1, brain: LEVELS[level]() })),
     ], rng);
   },
 };

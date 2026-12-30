@@ -10,7 +10,8 @@ import { W, H, DIRS } from './engine.js';
 const HERO = new THREE.Color('#4dffc9');
 const FOES = ['#ff2438', '#ff4326', '#ff1f5e'].map((c) => new THREE.Color(c));
 const VOID = new THREE.Color('#08040f');
-const MAX_SEG = 700, MAX_CUBES = 2200, RIPPLES = 6, TALL = 0.95, THICK = 0.17;
+const HAZE = new THREE.Color('#2a1358'); // couleur de l'horizon, où tout se fond
+const MAX_SEG = 1200, MAX_CUBES = 2200, RIPPLES = 6, TALL = 1.25, THICK = 0.17;
 const wx = (x) => x - W / 2 + 0.5, wz = (z) => z - H / 2 + 0.5;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const ease = (k) => k * k * (3 - 2 * k);
@@ -22,10 +23,10 @@ const FLOOR = {
     uniform sampler2D uMap; uniform float uTime, uReveal;
     uniform vec4 uHead[4]; uniform vec3 uHeadCol[4]; uniform vec4 uRip[${RIPPLES}]; uniform vec3 uRipCol[${RIPPLES}];
     const vec2 S=vec2(${W}.,${H}.);
-    float lines(vec2 g,float w){ vec2 d=abs(fract(g)-.5), f=fwidth(g); vec2 l=smoothstep(w+f,vec2(w),d)*clamp(w*2./f,.25,1.); return max(l.x,l.y); }
+    float lines(vec2 g,float w){ vec2 d=abs(fract(g)-.5), f=fwidth(g); vec2 l=smoothstep(w+f,vec2(w),d)*clamp(w*2.5/f,.0,1.); return max(l.x,l.y); }
     void main(){
       vec2 g=vP+S*.5;
-      float r=length(vP), reveal=smoothstep(uReveal,uReveal-7.,r), front=reveal*(1.-smoothstep(uReveal-7.,uReveal-14.,r))*step(uReveal,60.);
+      float r=length(vP), reveal=smoothstep(uReveal,uReveal-7.,r), front=reveal*(1.-smoothstep(uReveal-7.,uReveal-14.,r))*step(uReveal,78.);
       vec3 glow=vec3(0.);
       for(int i=0;i<8;i++){ float a=float(i)*.785398; vec2 o=vec2(cos(a),sin(a));
         glow+=texture2D(uMap,(g+o*1.1)/S).rgb*.6+texture2D(uMap,(g+o*2.6)/S).rgb*.4; }
@@ -55,39 +56,64 @@ const RIBBON = {
     float hash(vec2 p){ return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5); }
     void main(){
       if(uDead>0. && hash(floor(vec2(vS*3.,vL.y*4.)))<uDead) discard;
+      if(vL.y>.22+max(uHead-vS,0.)*.13) discard; // le ruban naît bas et monte : la moto reste visible
       float fresh=exp(-max(uHead-vS,0.)*.22);
       float fin=smoothstep(.36,.5,abs(fract(vS*.9+vL.y*.55)-.5));       // lames inclinées
       float flow=pow(.5+.5*sin(vS*.55-uTime*5.),10.);
       vec3 side=uCol*(.16+.55*vL.y*vL.y+fin*.42+flow*.35);
       float a=.3+.3*vL.y+fin*.25;
       vec3 top=uCol*1.05+vec3(.03)+uCol*flow*.4;
-      vec3 c=mix(side,top,vTop)+(uCol+.12)*fresh*.45+vec3(.5)*uDead;
-      gl_FragColor=vec4(c,mix(a,1.,vTop)+fresh*.3);
+      vec3 c=mix(side,top,vTop)+uCol*fresh*.12+vec3(.5)*uDead;
+      gl_FragColor=vec4(c,mix(a,1.,vTop));
     }`,
 };
 
-/** Un engin original : une raie à facettes, sombre, soulignée par ses bords d'attaque. */
+/**
+ * Une moto originale et simple : une coque basse à facettes, un pilote couché, feu arrière en V.
+ * Elle roule vers +x, posée sur y = 0.
+ */
 function craft(color) {
-  const v = { nose: [1.25, 0.2, 0], ridge: [0.05, 0.56, 0], notch: [-0.5, 0.26, 0], keel: [0, 0.06, 0], tipL: [-0.95, 0.16, 0.86], tipR: [-0.95, 0.16, -0.86] };
-  const faces = ['nose ridge tipL', 'nose tipR ridge', 'ridge notch tipL', 'ridge tipR notch', 'nose tipL keel', 'nose keel tipR', 'notch keel tipL', 'notch tipR keel'];
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(faces.flatMap((f) => f.split(' ').flatMap((k) => v[k])), 3));
-  geo.computeVertexNormals();
-  const body = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: color.clone().multiplyScalar(0.3).addScalar(0.05), metalness: 0.3, roughness: 0.4, flatShading: true, side: THREE.DoubleSide }));
+  const std = (k, add, rough = 0.42) => new THREE.MeshStandardMaterial({ color: color.clone().multiplyScalar(k).addScalar(add), metalness: 0.35, roughness: rough, flatShading: true, side: THREE.DoubleSide });
+  const shell = std(0.85, 0.01), dark = std(0.05, 0.03), suit = std(0.1, 0.06, 0.6);
   const lit = new THREE.MeshBasicMaterial({ color: color.clone().multiplyScalar(1.15).addScalar(0.02) });
-  const hot = new THREE.MeshBasicMaterial({ color: color.clone().multiplyScalar(1).addScalar(0.6) });
+  const hot = new THREE.MeshBasicMaterial({ color: color.clone().addScalar(0.5) });
   const ship = new THREE.Group();
-  ship.add(body);
-  const bar = (a, b, w, mat) => {
-    const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b);
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, w, A.distanceTo(B)), mat);
-    m.position.copy(A).lerp(B, 0.5); m.lookAt(B); ship.add(m);
+  const add = (geo, mat, parent = ship) => { const m = new THREE.Mesh(geo, mat); parent.add(m); return m; };
+  // Un profil vu de côté, épaissi puis pincé vers le haut.
+  const slab = (pts, half, mat, pinch = 0.6) => {
+    const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))), { depth: half * 2, bevelEnabled: false }).translate(0, 0, -half);
+    const p = g.attributes.position, ys = pts.map((q) => q[1]), lo = Math.min(...ys), hi = Math.max(...ys);
+    for (let k = 0; k < p.count; k++) p.setZ(k, p.getZ(k) * (1 - (1 - pinch) * (p.getY(k) - lo) / (hi - lo)));
+    g.computeVertexNormals();
+    return add(g, mat);
   };
-  bar(v.nose, v.tipL, 0.075, lit); bar(v.nose, v.tipR, 0.075, lit); bar(v.ridge, v.notch, 0.09, hot);
-  bar(v.tipL, [-1.12, 0.62, 0.95], 0.08, lit); bar(v.tipR, [-1.12, 0.62, -0.95], 0.08, lit); // dérives
+  const bar = (a, b, w, mat, h = w) => {
+    const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b);
+    const m = add(new THREE.BoxGeometry(w, h, A.distanceTo(B)), mat);
+    m.position.copy(A).lerp(B, 0.5); m.lookAt(B);
+  };
+  // Roues octogonales pleines, à trois rayons lumineux.
+  const wheels = [[0.92, 0.4, 0.2], [-0.82, 0.48, 0.34]].map(([x, radius, width]) => {
+    const w = new THREE.Group();
+    w.position.set(x, radius, 0);
+    add(new THREE.CylinderGeometry(radius, radius, width, 8).rotateX(Math.PI / 2), dark, w);
+    for (let k = 0; k < 3; k++) add(new THREE.BoxGeometry(radius * 0.72, 0.06, width + 0.03).translate(radius * 0.4, 0, 0).rotateZ((k * Math.PI * 2) / 3), lit, w);
+    ship.add(w);
+    return w;
+  });
+  // Une seule coque, longue et basse, du museau à la selle relevée.
+  slab([[1.42, 0.5], [1.02, 0.86], [0.3, 0.98], [-0.3, 0.74], [-1.38, 1.06], [-1.2, 0.72], [-0.5, 0.34], [0.5, 0.3]], 0.27, shell, 0.62);
+  // Pilote couché : un buste, un casque.
+  slab([[-0.72, 0.86], [-0.3, 0.76], [0.42, 1.0], [0.3, 1.28], [-0.1, 1.3]], 0.23, suit, 0.8);
+  add(new THREE.IcosahedronGeometry(0.21, 0).scale(1.3, 1, 0.9).translate(0.5, 1.28, 0), dark);
+  for (const z of [-1, 1]) {
+    bar([1.36, 0.52, 0.25 * z], [-1.15, 0.72, 0.27 * z], 0.05, lit);  // trait de flanc
+    bar([-1.38, 0.98, 0.04 * z], [-1.42, 1.22, 0.3 * z], 0.08, hot);  // feu en V
+  }
+  ship.position.x = -0.55; // le nez touche l'obstacle au moment du choc, pas avant
   const root = new THREE.Group();
   root.add(ship);
-  return { root, ship };
+  return { root, ship, wheels };
 }
 
 export class View {
@@ -96,16 +122,16 @@ export class View {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.setClearColor(VOID);
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(38, 1, 1, 260);
+    this.camera = new THREE.PerspectiveCamera(38, 1, 0.5, 900);
     this.scene.add(new THREE.HemisphereLight('#a99bff', '#2a0f45', 2.4));
     const key = new THREE.DirectionalLight('#ffffff', 2.6);
     key.position.set(-12, 30, 14);
     this.scene.add(key);
 
     this.time = 0; this.blend = 0; this.want = 0; this.shake = 0; this.reveal = 0;
-    this.focus = new THREE.Vector3(); this.eye = new THREE.Vector3(); this.look = new THREE.Vector3();
+    this.eye = new THREE.Vector3(); this.look = new THREE.Vector3();
     this.buildFloor(); this.buildAbyss(); this.buildCubes();
-    this.riders = [];
+    this.riders = []; this.heading = 0; this.lift = 0; this.rush = 0;
 
     const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
     this.composer = new EffectComposer(this.renderer, target);
@@ -149,44 +175,58 @@ export class View {
     const rim = new THREE.MeshBasicMaterial({ color: new THREE.Color('#9a6bff').multiplyScalar(1.15) });
     const wall = new THREE.MeshStandardMaterial({ color: '#1d0f3a', roughness: 0.5, metalness: 0.4 });
     for (const [w, d, x, z] of [[W + 1.6, 0.8, 0, H / 2 + 0.4], [W + 1.6, 0.8, 0, -H / 2 - 0.4], [0.8, H, W / 2 + 0.4, 0], [0.8, H, -W / 2 - 0.4, 0]]) {
-      const b = new THREE.Mesh(new THREE.BoxGeometry(w, 0.7, d), wall);
-      b.position.set(x, 0.35, z);
+      const b = new THREE.Mesh(new THREE.BoxGeometry(w, 1.5, d), wall);
+      b.position.set(x, 0.75, z);
       const l = new THREE.Mesh(new THREE.BoxGeometry(Math.max(w - 0.6, 0.14), 0.08, Math.max(d - 0.6, 0.14)), rim);
-      l.position.set(x, 0.73, z);
+      l.position.set(x, 1.53, z);
       this.scene.add(b, l);
     }
   }
 
-  /** Le gouffre : des colonnes sombres, plus hautes au loin, jamais devant la caméra. */
+  /** Le gouffre : basses près du plateau, les colonnes deviennent des tours géantes vers l'horizon. */
   buildAbyss() {
     const spots = [];
     let seed = 7;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    for (let x = -96; x <= 96; x += 6) for (let z = -78; z <= 60; z += 6) {
-      if (Math.abs(x) < W / 2 + 4 && Math.abs(z) < H / 2 + 4) continue;
-      const out = Math.max(Math.abs(x) - W / 2, Math.abs(z) - H / 2) / 40;
-      const top = z > H / 2 ? -16 - rnd() * 12 : -15 + rnd() * 11 + out * (z < -H / 2 ? 9 : 4);
-      spots.push([x + rnd() * 2, top, z + rnd() * 2, 2.5 + rnd() * 2.8, 2.5 + rnd() * 2.8, rnd()]);
+    for (let x = -330; x <= 330; x += 11) for (let z = -310; z <= 310; z += 11) {
+      const out = Math.max(Math.abs(x) - W / 2, Math.abs(z) - H / 2);
+      if (out < 5 || rnd() < 0.12) continue;
+      const far = Math.min(1, Math.max(0, (out - 26) / 200));
+      const giant = out > 60 && rnd() < 0.07;
+      const top = -12 + rnd() * 9 + far * (12 + rnd() * 52) + (giant ? 40 + rnd() * 70 : 0);
+      const size = giant ? 9 + rnd() * 7 : 4 + rnd() * 5;
+      spots.push([x + rnd() * 5, out < 26 ? Math.min(top, -3) : top, z + rnd() * 5, size, size * (0.7 + rnd() * 0.6), rnd()]);
     }
-    this.abyssU = { uTime: { value: 0 }, uVoid: { value: VOID } };
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(700, 32, 24), new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, uniforms: { uHaze: { value: HAZE }, uVoid: { value: VOID } },
+      vertexShader: 'varying vec3 vD; void main(){ vD=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      fragmentShader: `varying vec3 vD; uniform vec3 uHaze,uVoid;
+        void main(){ float h=vD.y; float g=exp(-abs(h)*(h>0.?5.5:14.)); float band=smoothstep(.93,1.,sin(h*150.))*exp(-abs(h-.12)*14.)*step(0.,h);
+          gl_FragColor=vec4(mix(uVoid,uHaze,g)+uHaze*band*.5,1.); }`,
+    }));
+    this.scene.add(sky);
+    this.abyssU = { uTime: { value: 0 }, uVoid: { value: VOID }, uHaze: { value: HAZE } };
     const mat = new THREE.ShaderMaterial({
       uniforms: this.abyssU,
       vertexShader: `attribute float aRnd; varying vec3 vL; varying vec3 vW; varying float vTop; varying float vRnd;
         void main(){ vL=position; vTop=step(.5,normal.y); vRnd=aRnd; vec4 w=instanceMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
-      fragmentShader: `varying vec3 vL; varying vec3 vW; varying float vTop; varying float vRnd; uniform float uTime; uniform vec3 uVoid;
+      fragmentShader: `varying vec3 vL; varying vec3 vW; varying float vTop; varying float vRnd; uniform float uTime; uniform vec3 uVoid,uHaze;
         void main(){
-          float edge=max(smoothstep(.45,.485,abs(vL.x)),smoothstep(.45,.485,abs(vL.z)));
-          float slit=step(.82,fract(vW.y*.7))*step(.5,fract(vRnd*7.3+floor(vW.y*.7)*.37));
+          float edge=max(smoothstep(.46,.485,abs(vL.x)),smoothstep(.46,.485,abs(vL.z))), crown=smoothstep(-.0035,-.002,vL.y);
+          vec2 q=vec2((vW.x+vW.z)*.8,vW.y*.55), cell=floor(q), f=fract(q);
+          float on=fract(sin(dot(cell,vec2(12.9,78.2))+vRnd*90.)*43758.5);
+          float px=fwidth(q.x)+fwidth(q.y);
+          float slit=mix(step(.25,f.x)*step(.45,f.y)*step(.72,on)*(.5+on),.11,clamp(px*1.3,0.,1.));
           vec3 body=vec3(.012,.005,.035);
-          vec3 c=mix(body+vec3(.10,.035,.30)*slit*(1.-edge), body*1.6+vec3(.13,.05,.42)*edge*(.5+.5*sin(uTime*.8+vRnd*40.)), vTop);
-          float deep=smoothstep(2.,-26.,vW.y);
-          gl_FragColor=vec4(mix(c,uVoid*.5,deep),1.); }`,
+          vec3 c=mix(body+mix(vec3(.30,.12,.85),vec3(.95,.42,.30),step(.93,on))*slit*.42+vec3(.13,.05,.42)*crown, body*1.6+vec3(.13,.05,.42)*edge*(.5+.5*sin(uTime*.8+vRnd*40.)), vTop);
+          float deep=smoothstep(0.,-30.,vW.y), far=1.-exp(-pow(distance(vW,cameraPosition)/230.,2.));
+          gl_FragColor=vec4(mix(mix(c,uVoid*.5,deep),uHaze*.8,far),1.); }`,
     });
     const geo = new THREE.BoxGeometry(1, 1, 1).translate(0, -0.5, 0);
     geo.setAttribute('aRnd', new THREE.InstancedBufferAttribute(new Float32Array(spots.map((s) => s[5])), 1));
     const mesh = new THREE.InstancedMesh(geo, mat, spots.length);
     const m = new THREE.Matrix4();
-    spots.forEach(([x, y, z, w, d], i) => mesh.setMatrixAt(i, m.makeScale(w, 34, d).setPosition(x, y, z)));
+    spots.forEach(([x, y, z, w, d], i) => mesh.setMatrixAt(i, m.makeScale(w, 160, d).setPosition(x, y, z)));
     mesh.frustumCulled = false;
     this.scene.add(mesh);
   }
@@ -227,7 +267,7 @@ export class View {
     let foe = 0;
     this.riders = game.riders.map((g) => {
       const color = g.team === 0 ? HERO : FOES[foe++ % FOES.length];
-      const { root, ship } = craft(color);
+      const { root, ship, wheels } = craft(color);
       const geo = new THREE.BoxGeometry(1, 1, 1).translate(0.5, 0.5, 0);
       const seg = new THREE.InstancedBufferAttribute(new Float32Array(MAX_SEG * 2), 2);
       geo.setAttribute('aSeg', seg);
@@ -235,10 +275,10 @@ export class View {
       const wall = new THREE.InstancedMesh(geo, mat, MAX_SEG);
       wall.frustumCulled = false; wall.count = 0;
       this.scene.add(root, wall);
-      return { g, root, ship, wall, seg, color, yaw: -g.dir * Math.PI / 2, bank: 0, painted: 0, done: 0, base: 0, dead: 0, x: wx(g.x), z: wz(g.z) };
+      return { g, root, ship, wheels, wall, seg, color, yaw: -g.dir * Math.PI / 2, bank: 0, painted: 0, done: 0, base: 0, dead: 0, x: wx(g.x), z: wz(g.z) };
     });
     const hero = this.riders[0];
-    this.focus.set(hero.x, 0, hero.z);
+    this.heading = hero.yaw; this.lift = 0; this.rush = 0;
   }
 
   /** Réagit aux événements du moteur. */
@@ -277,21 +317,22 @@ export class View {
     let turn = -g.dir * Math.PI / 2 - r.yaw;
     turn = Math.atan2(Math.sin(turn), Math.cos(turn));
     r.yaw += turn * (1 - Math.exp(-dt * 24));
-    r.bank += (turn * 0.55 - r.bank) * (1 - Math.exp(-dt * 14));
-    r.root.visible = g.alive && this.reveal > 26;
-    const born = Math.min(1, Math.max(0, (this.reveal - 26) / 16));
+    r.bank += (turn * 0.62 - r.bank) * (1 - Math.exp(-dt * 14));
+    r.root.visible = g.alive && this.reveal > 46;
+    const born = Math.min(1, Math.max(0, (this.reveal - 46) / 16));
     r.root.position.set(r.x, (1 - born) * 9, r.z);
     r.root.rotation.y = r.yaw;
     r.ship.rotation.x = -r.bank;
-    r.ship.position.y = 0.16 + Math.sin(this.time * 5 + i) * 0.04;
-    r.ship.scale.set(g.boosting ? 1.85 : 1.6, 1.6, g.boosting ? 1.35 : 1.6);
-    if (g.boosting) this.cube(r.x - dx, 0.35, r.z - dz, -dx * 6 + (Math.random() - 0.5) * 3, Math.random() * 2, -dz * 6 + (Math.random() - 0.5) * 3, 0.16, 0.35, r.color);
+    if (g.alive) for (const w of r.wheels) w.rotation.z -= dt * (g.boosting ? 26 : 15) * (this.rolling ? 1 : 0);
+    r.ship.scale.setScalar(1.12);
+    r.ship.rotation.z = g.boosting ? 0.07 : 0; // l'avant se lève à l'accélération
+    if (g.boosting) this.cube(r.x - dx * 2, 0.5, r.z - dz * 2, -dx * 6 + (Math.random() - 0.5) * 3, Math.random() * 2, -dz * 6 + (Math.random() - 0.5) * 3, 0.16, 0.35, r.color);
 
     // Ruban : un pavé par ligne droite ; seul le dernier change.
     const p = g.points, n = Math.min(p.length, MAX_SEG), m = r.wall.instanceMatrix.array;
     for (let s = Math.max(0, r.done); s < n; s++) {
       const a = p[s], b = p[s + 1], [ux, uz] = DIRS[a.dir];
-      const len = b ? Math.abs(b.x - a.x) + Math.abs(b.z - a.z) : Math.max(0, Math.abs(g.x - a.x) + Math.abs(g.z - a.z) + g.t - 0.8);
+      const len = b ? Math.abs(b.x - a.x) + Math.abs(b.z - a.z) : Math.max(0, Math.abs(g.x - a.x) + Math.abs(g.z - a.z) + g.t - 1.5);
       const L = len + (b ? THICK : THICK / 2), o = s * 16;
       m.set([ux * L, 0, uz * L, 0, 0, TALL, 0, 0, -uz * THICK, 0, ux * THICK, 0, wx(a.x) - ux * THICK / 2, 0.02, wz(a.z) - uz * THICK / 2, 1], o);
       r.seg.array[s * 2] = r.base; r.seg.array[s * 2 + 1] = L;
@@ -330,35 +371,34 @@ export class View {
     this.cubeMesh.instanceMatrix.needsUpdate = true;
   }
 
-  /** Caméra : 0 = accueil, basse et tournante ; 1 = jeu, vue de dessus légèrement inclinée. */
+  /** Caméra : 0 = accueil, tournante ; 1 = jeu, derrière la moto. */
   aim(dt) {
-    const cam = this.camera, tan = Math.tan((cam.fov * Math.PI) / 360), tall = cam.aspect < 1;
+    const cam = this.camera, tall = cam.aspect < 1, hero = this.riders[0];
     this.blend += (this.want - this.blend) * (1 - Math.exp(-dt * 2.6));
     if (Math.abs(this.want - this.blend) < 0.001) this.blend = this.want;
-    const k = ease(this.blend);
-    const d = Math.max((tall ? 13 : 23) / (tan * cam.aspect), 36), pitch = 1.03;
-    const hero = this.riders[0];
-    if (hero) {
-      const [dx, dz] = DIRS[hero.g.dir], seenX = d * tan * cam.aspect, seenZ = (d * tan) / Math.sin(pitch);
-      const limX = Math.max(0, W / 2 - seenX + 3), limZ = Math.max(0, H / 2 - seenZ + 4);
-      const tx = Math.max(-limX, Math.min(limX, hero.x + dx * 5)), tz = Math.max(-limZ, Math.min(limZ, hero.z + dz * 4));
-      const f = 1 - Math.exp(-dt * 3.2);
-      this.focus.x += (tx - this.focus.x) * f; this.focus.z += (tz - this.focus.z) * f;
-    }
-    const a = 0.55 + Math.sin(this.time * 0.07) * 0.5, far = tall ? 74 : 46;
-    const home = [Math.sin(a) * far, tall ? 40 : 21, Math.cos(a) * far];
-    const play = [this.focus.x, Math.sin(pitch) * d, this.focus.z + Math.cos(pitch) * d];
-    const mix = (u, v) => u + (v - u) * k;
-    this.eye.set(mix(home[0], play[0]), mix(home[1], play[1]), mix(home[2], play[2]));
-    this.look.set(mix(tall ? 0 : -9, this.focus.x), mix(tall ? 8 : 1, 0), mix(0, this.focus.z));
+    const k = ease(this.blend), mix = (u, v) => u + (v - u) * k;
+    let turn = -hero.g.dir * Math.PI / 2 - this.heading;
+    turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+    this.heading += turn * (1 - Math.exp(-dt * 8));
+    // Éliminé : la caméra s'élève et laisse voir la grille.
+    this.lift += ((hero.g.alive ? 0 : 1) - this.lift) * (1 - Math.exp(-dt * 1.6));
+    this.rush += ((hero.g.boosting ? 1 : 0) - this.rush) * (1 - Math.exp(-dt * 5));
+    const fx = Math.cos(this.heading), fz = -Math.sin(this.heading);
+    const back = (tall ? 7.2 : 6) + this.rush * 1.2 + this.lift * 14, up = (tall ? 4.3 : 3.3) + this.lift * 15;
+    const a = 0.55 + Math.sin(this.time * 0.07) * 0.5, far = tall ? 112 : 70;
+    this.eye.set(mix(Math.sin(a) * far, hero.x - fx * back), mix(tall ? 58 : 30, up), mix(Math.cos(a) * far, hero.z - fz * back));
+    this.look.set(mix(tall ? 0 : -14, hero.x + fx * 9), mix(tall ? 12 : 3, 1.1), mix(0, hero.z + fz * 9));
     this.shake = Math.max(0, this.shake - dt * 2);
-    const s = this.shake * this.shake;
-    this.eye.x += Math.sin(this.time * 71) * s; this.eye.z += Math.sin(this.time * 59 + 2) * s;
+    const s = this.shake * this.shake * 0.6;
+    this.eye.x += Math.sin(this.time * 71) * s; this.eye.y += Math.sin(this.time * 59 + 2) * s;
+    const fov = mix(38, (tall ? 76 : 62) + (calm ? 0 : this.rush * 12));
+    if (Math.abs(fov - cam.fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
     cam.position.copy(this.eye); cam.lookAt(this.look);
   }
 
   /** dt : temps de jeu (ralenti compris) ; real : temps réel, pour la caméra et la mesure de fluidité. */
   render(dt, real) {
+    this.rolling = this.game.time > 0 && !this.game.over;
     this.time += dt;
     this.reveal = Math.min(80, this.reveal + real * 48);
     const u = this.floorU;

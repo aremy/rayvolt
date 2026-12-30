@@ -1,9 +1,9 @@
 // Les règles du jeu, sans affichage ni son. Une case = une unité.
 // Chaque pilote avance de case en case et laisse un ruban ; toucher un ruban ou le bord l'élimine.
 
-export const W = 60, H = 36;
+export const W = 96, H = 60;
 export const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]]; // est, sud (vers la caméra), ouest, nord
-export const SPEED = 13;      // cases par seconde
+export const SPEED = 15;      // cases par seconde
 export const BOOST = 1.75;    // multiplicateur en accélération
 const DRAIN = 0.6;            // énergie dépensée par seconde d'accélération
 const REGEN = 0.05;           // énergie regagnée par seconde

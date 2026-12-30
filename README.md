@@ -1,20 +1,21 @@
 # Rayvolt
 
-Duel de rubans de lumière sur une grille suspendue, vu de dessus en légère plongée. Téléphone, tablette et ordinateur, en français et en anglais. Gratuit, sans publicité, sans compte.
+Duel de rubans de lumière sur une grille suspendue, à moto, caméra dans le dos. Téléphone, tablette et ordinateur, en français et en anglais. Gratuit, sans publicité, sans compte.
 
 **Jouer : <https://aremy.github.io/rayvolt/>**
 
 ## Le jeu
 
-Chaque engin laisse un ruban derrière lui. Toucher un ruban ou le bord élimine ; le ruban d'un éliminé vole en éclats et libère la grille. Une manche est gagnée quand tous les rouges sont tombés, une partie en trois manches.
+Chaque moto laisse un ruban derrière lui. Toucher un ruban ou le bord élimine ; le ruban d'un éliminé vole en éclats et libère la grille. Une manche est gagnée quand tous les rouges sont tombés, une partie en trois manches.
 
 - **1 à 3 adversaires rouges**, sur trois niveaux : *Novice* voit court et se trompe, *Pilote* vient couper la route, *As* raisonne en territoire et ferme les portes.
+- **Radar** en haut à gauche : toute la grille, vous en vert, les rouges en rouge.
 - **Accélération** : elle vide la jauge, qui remonte surtout en longeant un ruban ou un bord.
 
 | | Clavier | Doigt | Manette |
 |---|---|---|---|
-| Tourner | flèches, ZQSD ou WASD | glisser, sans lever le pouce | croix ou stick |
-| Accélérer | Espace ou Maj | bouton à droite | A ou gâchette |
+| Tourner | ← →, QD ou AD | toucher la moitié gauche ou droite | croix ou stick |
+| Accélérer | ↑, Espace ou Maj | bouton au centre | A ou gâchette |
 | Pause | Échap ou P | bouton en haut | Start |
 
 ## Installer comme une application
@@ -37,4 +38,4 @@ Une seule fois : **Settings → Pages → Source : GitHub Actions**. Ensuite, ch
 
 ## Licences
 
-[three.js](https://threejs.org) (MIT, `vendor/three/LICENSE`) et la police [Tektur](https://fonts.google.com/specimen/Tektur) (SIL OFL, `assets/LICENSE-fonts.txt`). Engins, décor, sons et musique sont produits par le code.
+[three.js](https://threejs.org) (MIT, `vendor/three/LICENSE`) et la police [Tektur](https://fonts.google.com/specimen/Tektur) (SIL OFL, `assets/LICENSE-fonts.txt`). Motos, décor, sons et musique sont produits par le code.
