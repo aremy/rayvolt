@@ -16,7 +16,9 @@ Jeu de rubans de lumière : HTML, CSS et modules JavaScript, sans compilation. t
 
 - **Pas d'allure de site web** : plein écran, menus de console (flèches, manette, doigt), pas de boutons arrondis ni de cartes.
 - **Création originale** : ne pas reprendre les noms, engins, décors ou musiques de Tron (Disney) ni de Nex Machina (Housemarque).
-- **Vue** : de derrière la moto, virages relatifs (gauche, droite), radar pour voir le reste. L'auteur veut une impression de grandeur : tours géantes, horizon, caméra basse. La vue de dessus a été écartée.
+- **Vue** : de dessus, fixe, un peu inclinée, toute la grille visible. En portrait la grille tourne d'un quart de tour (`view.tall`) et les commandes suivent l'écran. Essayée et écartée : la caméra derrière la moto.
+- **Rubans** : ils s'effacent après `TRAIL` cases, qui s'allongent (`GROW`) pour que la manche finisse toujours.
+- **Couleurs** : bleu cobalt contre rouges, propres au jeu.
 - **Équité** : le joueur a un sursis de 0,11 s pour tourner au dernier moment, pas les rouges.
 - `prefers-reduced-motion` supprime secousses et ralenti.
 

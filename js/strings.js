@@ -17,8 +17,8 @@ const T = {
   resume: ['Reprendre', 'Resume'],
   again: ['Rejouer', 'Play again'],
   quit: ['Menu', 'Menu'],
-  touch: ['Touchez à gauche ou à droite pour tourner', 'Tap left or right to turn'],
-  keys: ['← → pour tourner, ↑ ou Espace pour accélérer', '← → to turn, ↑ or Space to boost'],
+  touch: ['Glissez pour tourner', 'Swipe to turn'],
+  keys: ['Flèches pour tourner, Espace pour accélérer', 'Arrows to turn, Space to boost'],
 };
 const lang = navigator.language?.startsWith('fr') ? 0 : 1;
 document.documentElement.lang = ['fr', 'en'][lang];

@@ -1,6 +1,5 @@
 // Écrans, commandes et boucle de jeu.
 import { View } from './view.js';
-import { W, H } from './engine.js';
 import { arena } from './modes.js';
 import { store, save } from './store.js';
 import { t } from './strings.js';
@@ -141,17 +140,13 @@ function boost(on) {
   $('touchBoost').classList.toggle('on', on);
   if (game) hero().wantBoost = on && flying();
 }
-/** En jeu, on tourne à gauche ou à droite par rapport à la moto. */
-function swing(right) {
-  if (!flying()) return;
-  const h = hero(), from = h.queue.at(-1) ?? h.dir;
-  game.steer(h, (from + (right ? 1 : 3)) % 4);
-}
+/** Une direction de l'écran (0 droite, 1 bas, 2 gauche, 3 haut), convertie selon l'orientation de la grille. */
+const steer = (dir) => { if (flying()) game.steer(hero(), view.tall ? (dir + 1) % 4 : dir); };
 const KEYS = { ArrowRight: 0, KeyD: 0, ArrowDown: 1, KeyS: 1, ArrowLeft: 2, KeyA: 2, ArrowUp: 3, KeyW: 3 };
 
 /** Une direction : tourne en jeu, se déplace dans les menus. */
 function direction(dir) {
-  if (screen === 'play') { if (dir === 0 || dir === 2) swing(dir === 0); return; }
+  if (screen === 'play') return steer(dir);
   if (!list || screen === 'boot') return;
   const row = list.rows[list.at];
   if (dir === 1) pick(list.at + 1);
@@ -165,7 +160,7 @@ addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   sound.wake();
   body.classList.remove('touch');
-  const gas = e.code === 'Space' || e.key === 'Shift' || KEYS[e.code] === 3;
+  const gas = e.code === 'Space' || e.key === 'Shift';
   const confirm = e.code === 'Enter' || e.code === 'Space';
   if (screen === 'play' && gas) { if (!e.repeat) boost(true); }
   else if (e.code in KEYS) { if (!e.repeat || screen !== 'play') direction(KEYS[e.code]); }
@@ -174,19 +169,27 @@ addEventListener('keydown', (e) => {
   else return;
   e.preventDefault();
 });
-addEventListener('keyup', (e) => { if (e.code === 'Space' || e.key === 'Shift' || KEYS[e.code] === 3) boost(false); });
+addEventListener('keyup', (e) => { if (e.code === 'Space' || e.key === 'Shift') boost(false); });
 
-// Doigt : toucher la moitié gauche ou droite de l'écran, dès la pose du doigt.
-const fingers = new Set();
+// Doigt : chaque glissé tourne, sans lever le pouce entre deux virages.
+const SWIPE = 18, fingers = new Map();
 addEventListener('pointerdown', (e) => {
   sound.wake();
   body.classList.toggle('touch', e.pointerType !== 'mouse');
   if (e.target.closest('#touchPause')) return pause();
-  if (e.target.closest('#touchBoost')) { fingers.add(e.pointerId); return boost(true); }
-  if (e.pointerType !== 'mouse') swing(e.clientX > innerWidth / 2);
+  if (e.target.closest('#touchBoost')) { fingers.set(e.pointerId, null); return boost(true); }
+  if (e.pointerType !== 'mouse') fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 });
-addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') body.classList.add('mouse'); });
-const lift = (e) => { if (fingers.delete(e.pointerId)) boost(false); };
+addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'mouse') { body.classList.add('mouse'); return; }
+  const from = fingers.get(e.pointerId);
+  if (!from) return;
+  const dx = e.clientX - from.x, dy = e.clientY - from.y;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE) return;
+  steer(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 0 : 2) : dy > 0 ? 1 : 3);
+  from.x = e.clientX; from.y = e.clientY;
+});
+const lift = (e) => { if (fingers.get(e.pointerId) === null) boost(false); fingers.delete(e.pointerId); };
 addEventListener('pointerup', lift);
 addEventListener('pointercancel', lift);
 for (const type of ['contextmenu', 'gesturestart', 'dblclick', 'dragstart']) addEventListener(type, (e) => e.preventDefault());
@@ -207,23 +210,6 @@ function gamepad() {
   if (screen === 'play') { if (now.a !== !!pad.a) boost(now.a); } else if (hit('a') && list) { sound.wake(); enter(); }
   if (hit('start') || (hit('b') && screen !== 'play')) back();
   pad = now;
-}
-
-// ---------- Radar : la grille vue de dessus, une case par pixel ----------
-const radar = $('radar'), ink = radar.getContext('2d');
-radar.width = W; radar.height = H;
-const dots = ink.createImageData(W, H);
-function scan() {
-  const px = new Uint32Array(dots.data.buffer), { grid, riders } = game;
-  for (let i = 0; i < grid.length; i++) px[i] = grid[i] ? (riders[grid[i] - 1].team ? 0xff3a22d0 : 0xff9ccc3c) : 0x66200c10;
-  for (const r of riders) {
-    if (!r.alive) continue;
-    for (let z = -1; z <= 1; z++) for (let x = -1; x <= 1; x++) {
-      const a = r.x + x, b = r.z + z;
-      if (a >= 0 && b >= 0 && a < W && b < H) px[b * W + a] = r.team ? 0xff9a8aff : 0xffffffff;
-    }
-  }
-  ink.putImageData(dots, 0, 0);
 }
 
 // ---------- Boucle ----------
@@ -275,7 +261,6 @@ function frame(now) {
   const bar = $('boostbar');
   bar.firstElementChild.style.transform = `scaleX(${h.energy})`;
   bar.classList.toggle('burn', h.boosting);
-  if (screen === 'play') scan();
   view.render(phase === 'after' || phase === 'end' ? real * pace : real, real);
 }
 

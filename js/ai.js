@@ -21,6 +21,7 @@ const queue = new Int32Array(W * H);
 function territory(g, starts, cap = W * H) {
   owner.fill(-1);
   const count = new Array(starts.length).fill(0);
+  count.touch = new Array(starts.length).fill(false); // ce territoire en rencontre-t-il un autre ?
   let head = 0, tail = 0;
   starts.forEach((s, k) => { const i = s.z * W + s.x; owner[i] = k; queue[tail++] = i; });
   while (head < tail && head < cap) {
@@ -29,7 +30,8 @@ function territory(g, starts, cap = W * H) {
       const nx = x + dx, nz = z + dz;
       if (nx < 0 || nz < 0 || nx >= W || nz >= H) continue;
       const j = nz * W + nx;
-      if (owner[j] !== -1 || g.grid[j]) continue;
+      if (g.grid[j]) continue;
+      if (owner[j] !== -1) { if (owner[j] !== k) count.touch[k] = count.touch[owner[j]] = true; continue; }
       owner[j] = k; count[k]++; queue[tail++] = j;
     }
   }
@@ -105,12 +107,14 @@ function ace() {
       const p = ahead(r, d);
       const starts = foe ? [foe, p, ...others] : [p, ...others];
       const areas = territory(g, starts);
-      const own = areas[foe ? 1 : 0], theirs = foe ? areas[0] : 0;
-      const alone = territory(g, [p])[0];
+      const me = foe ? 1 : 0, own = areas[me], theirs = foe ? areas[0] : 0;
+      const sealed = !areas.touch[me];
+      // Place totale accessible : recalculée seulement si elle risque d'être petite.
+      const alone = sealed || own >= 90 ? own : territory(g, [p])[0];
       let score = own - 1.1 * theirs + (d === r.dir ? 1.5 : 0);
       score -= danger(g, r, p) * 500;
       if (alone < 90) score += alone * 6 - 700;      // ne pas s'enfermer
-      if (own === alone) score += walls(g, p) * 2.5; // seul dans sa poche : la remplir serré
+      if (sealed) score += walls(g, p) * 2.5; // seul dans sa poche : la remplir serré
       if (score > top) { top = score; best = d; }
     }
     g.turn(r, best);

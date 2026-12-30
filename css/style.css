@@ -1,7 +1,7 @@
 @font-face { font-family: Tektur; font-weight: 500; src: url(../assets/tektur-500.woff2) format('woff2'); }
 @font-face { font-family: Tektur; font-weight: 800; src: url(../assets/tektur-800.woff2) format('woff2'); }
 :root {
-  --hero: #4dffc9; --foe: #ff2f46; --ink: #ece6ff; --dim: #9a8cc9; --void: #08040f;
+  --hero: #4a8cff; --foe: #ff2f46; --ink: #ece6ff; --dim: #9a8cc9; --void: #08040f;
   --u: clamp(15px, 2.5vmin + 5px, 30px);
   --t: max(env(safe-area-inset-top), calc(var(--u) * 1.2)); --b: max(env(safe-area-inset-bottom), calc(var(--u) * 1.4));
   --l: max(env(safe-area-inset-left), calc(var(--u) * 2)); --r: max(env(safe-area-inset-right), calc(var(--u) * 1.4));
@@ -17,7 +17,7 @@ section, #call, #hint { position: absolute; pointer-events: none; }
 #home { inset: 0; padding: var(--t) var(--r) var(--b) var(--l); display: flex; flex-direction: column; justify-content: space-between; opacity: 0; transition: opacity .35s, transform .5s cubic-bezier(.6, 0, 1, .5); transform: translateX(-6vw);
   background: linear-gradient(90deg, #08040fd9, #08040f66 38%, transparent 62%); }
 [data-screen=home] #home { opacity: 1; transform: none; transition-timing-function: ease-out; }
-#logo { width: min(46vw, 125vh); overflow: visible; margin-top: calc(var(--u) * .8); fill: none; stroke: var(--hero); stroke-width: .62; stroke-linejoin: miter; filter: drop-shadow(0 0 .5px #fff) drop-shadow(0 0 14px #4dffc966); }
+#logo { width: min(46vw, 125vh); overflow: visible; margin-top: calc(var(--u) * .8); fill: none; stroke: var(--hero); stroke-width: .62; stroke-linejoin: miter; filter: drop-shadow(0 0 .5px #fff) drop-shadow(0 0 14px #4a8cff66); }
 #logo path { stroke-dasharray: 1; stroke-dashoffset: 1; }
 [data-screen=home] #logo path { animation: trace 1s cubic-bezier(.3, .7, .3, 1) forwards; }
 #logo path:nth-child(2) { animation-delay: .08s !important } #logo path:nth-child(3) { animation-delay: .16s !important } #logo path:nth-child(4) { animation-delay: .24s !important }
@@ -45,8 +45,6 @@ section, #call, #hint { position: absolute; pointer-events: none; }
 #boostbar i { display: block; height: 100%; background: var(--hero); transform-origin: left; }
 #boostbar.burn i { background: #fff; }
 
-#radar { position: absolute; top: var(--t); left: calc(var(--l) * .6); width: calc(var(--u) * 8); image-rendering: pixelated; border: 1px solid #9a6bff88; }
-
 #call { inset: 0; display: grid; place-items: center; font-weight: 800; font-size: min(17vw, 26vh); line-height: 1; text-align: center; opacity: 0; }
 #call.long { font-size: min(9.5vw, 17vh); }
 #call.go { animation: call .55s cubic-bezier(.1, .8, .3, 1); } #call.stay { animation: stay .4s cubic-bezier(.1, .8, .3, 1) forwards; }
@@ -61,8 +59,8 @@ body:not([data-screen=home]) #home .row, body:not([data-screen=pause]):not([data
 
 #touchBoost, #touchPause { position: absolute; display: none; }
 #touchBoost svg, #touchPause svg { display: block; width: 100%; fill: none; stroke: var(--hero); stroke-width: 3; }
-.touch[data-screen=play] #touchBoost { display: block; left: 50%; margin-left: calc(var(--u) * -2.7); bottom: calc(var(--b) + var(--u) * 1.4); width: calc(var(--u) * 5.4); padding: calc(var(--u) * .9); background: #08040f99; clip-path: polygon(22% 0, 100% 0, 100% 78%, 78% 100%, 0 100%, 0 22%); }
-.touch #touchBoost.on { background: #4dffc966; }
+.touch[data-screen=play] #touchBoost { display: block; right: var(--r); bottom: var(--b); width: calc(var(--u) * 4.6); padding: calc(var(--u) * .9); background: #08040f66; clip-path: polygon(22% 0, 100% 0, 100% 78%, 78% 100%, 0 100%, 0 22%); }
+.touch #touchBoost.on { background: #4a8cff66; }
 .touch[data-screen=play] #touchPause { display: block; right: var(--r); top: calc(var(--t) - var(--u) * .6); width: calc(var(--u) * 2.6); opacity: .7; }
 #touchPause svg { stroke: var(--ink); }
 #hint { left: 0; right: 0; bottom: calc(var(--b) + var(--u) * 1.5); text-align: center; color: var(--ink); opacity: 0; transition: opacity .4s; }
@@ -73,6 +71,5 @@ body:not([data-screen=home]) #home .row, body:not([data-screen=pause]):not([data
   #home { background: linear-gradient(0deg, #08040fe6, #08040f55 45%, transparent 60%, #08040f88); }
   #logo { width: calc(100vw - var(--l) - var(--r) - 5vw); margin-top: calc(var(--u) * 2); }
   :root { --u: clamp(17px, 4.6vw, 30px); }
-  #radar { top: calc(var(--t) + var(--u) * 1.6); }
 }
 @media (prefers-reduced-motion: reduce) { #home, .row, .row::before { transition: none; } #logo path { stroke-dashoffset: 0; animation: none !important; } }

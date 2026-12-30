@@ -12,6 +12,9 @@ const HIT = 0.35;             // avancée dans la case bloquée avant le choc
 const GRACE = 0.11;           // sursis du joueur humain pour tourner au dernier moment
 const FADE = 0.45;            // délai avant que le ruban d'un éliminé libère la grille
 
+const TRAIL = 60;             // longueur du ruban au départ, en cases
+const GROW = 1.5;             // cases gagnées par seconde : la grille se resserre, la manche finit toujours
+
 export function mulberry(seed) {
   let a = seed >>> 0;
   return () => {
@@ -33,7 +36,7 @@ export class Game {
     this.riders = riders.map((r, id) => ({
       id, team: r.team, brain: r.brain ?? null, x: r.x, z: r.z, dir: r.dir, t: 0,
       alive: true, energy: 0.6, wantBoost: false, boosting: false, queue: [], grace: GRACE,
-      points: [{ x: r.x, z: r.z, dir: r.dir }], cells: [], clearAt: 0, cleared: false,
+      points: [{ x: r.x, z: r.z, dir: r.dir }], cells: [], tail: 0, clearAt: 0, cleared: false,
     }));
     for (const r of this.riders) this.claim(r);
   }
@@ -46,6 +49,8 @@ export class Game {
     const i = r.z * W + r.x;
     this.grid[i] = r.id + 1;
     r.cells.push(i);
+    // Le ruban s'efface par la queue : r.tail est la première case encore dangereuse.
+    while (r.cells.length - r.tail > TRAIL + this.time * GROW) this.grid[r.cells[r.tail++]] = 0;
   }
 
   /** Demande un virage. Les demandes s'empilent pour permettre un demi-tour rapide. */

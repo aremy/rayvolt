@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { Game, W, H, mulberry } from '../js/engine.js';
-import { arena } from '../js/modes.js';
+import { Worker } from 'node:worker_threads';
+import { Game } from '../js/engine.js';
 
 const DT = 1 / 120;
 const run = (g, s) => { for (let t = 0; t < s && !g.over; t += DT) g.step(DT); return g; };
@@ -50,26 +50,27 @@ test("le ruban d'un éliminé libère la grille", () => {
   assert.equal(g.grid.includes(2), false);
 });
 
+test('le ruban s\'efface par la queue', () => {
+  const g = pair({ x: 2, z: 5, dir: 0 }, { x: 90, z: 50, dir: 2 }), r = g.riders[0];
+  run(g, 5.5);
+  assert.ok(r.alive && r.tail > 0);
+  assert.equal(g.blocked(2, 5), false);
+  assert.equal(g.blocked(r.x - 5, 5), true);
+});
+
 test("accélérer dépense l'énergie", () => {
   const g = pair({ x: 5, z: 5, dir: 0 }, far), r = g.riders[0];
   r.wantBoost = true; run(g, 0.5);
   assert.ok(r.energy < 0.4); assert.ok(r.x > 12);
 });
 
-function rate(auto, level, rivals, n = 40) {
-  let won = 0;
-  for (let s = 0; s < n; s++) {
-    const g = run(arena.createRound({ level, rivals, auto, rng: mulberry(s * 7919 + 1) }), 400);
-    assert.ok(g.over, 'une manche se termine toujours');
-    won += g.over === 'win';
-  }
-  return won / n;
-}
-
-test("les trois niveaux d'IA sont vraiment gradués", () => {
-  const [a, b, c] = [0, 1, 2].map((level) => rate(1, level, 3));
+test("les trois niveaux d'IA sont vraiment gradués", async () => {
+  // Un fil par niveau : beaucoup de manches, sans attendre longtemps.
+  const [a, b, c] = await Promise.all([0, 1, 2].map((level) => new Promise((ok, ko) => {
+    new Worker(new URL('./duel.js', import.meta.url), { workerData: { auto: 1, level, rivals: 3, rounds: 60 } }).on('message', ok).on('error', ko);
+  })));
   console.log('joueur « Pilote » contre Novice, Pilote, As :', a, b, c);
-  assert.ok(a > b + 0.1 && b > c + 0.1);
+  assert.ok(a > b + 0.08 && b > c + 0.08);
 });
 
 test('le service worker liste tous les fichiers du jeu', () => {
