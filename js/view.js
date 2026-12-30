@@ -384,7 +384,7 @@ export class View {
     this.lift += ((hero.g.alive ? 0 : 1) - this.lift) * (1 - Math.exp(-dt * 1.6));
     this.rush += ((hero.g.boosting ? 1 : 0) - this.rush) * (1 - Math.exp(-dt * 5));
     const fx = Math.cos(this.heading), fz = -Math.sin(this.heading);
-    const back = (tall ? 7.2 : 6) + this.rush * 1.2 + this.lift * 14, up = (tall ? 4.3 : 3.3) + this.lift * 15;
+    const back = (tall ? 12.5 : 11) + this.rush * 1.2 + this.lift * 14, up = (tall ? 8.2 : 6.6) + this.lift * 15;
     const a = 0.55 + Math.sin(this.time * 0.07) * 0.5, far = tall ? 112 : 70;
     this.eye.set(mix(Math.sin(a) * far, hero.x - fx * back), mix(tall ? 58 : 30, up), mix(Math.cos(a) * far, hero.z - fz * back));
     this.look.set(mix(tall ? 0 : -14, hero.x + fx * 9), mix(tall ? 12 : 3, 1.1), mix(0, hero.z + fz * 9));
