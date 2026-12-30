@@ -1,5 +1,5 @@
 // Les trois niveaux d'adversaires. Un cerveau est appelé à chaque case : il tourne ou non, et accélère ou non.
-import { W, H, DIRS } from './engine.js';
+import { W, H, DIRS, CRATE } from './engine.js';
 
 const free = (g, r, dir) => !g.blocked(r.x + DIRS[dir][0], r.z + DIRS[dir][1]);
 const choices = (g, r) => [r.dir, (r.dir + 1) % 4, (r.dir + 3) % 4].filter((d) => free(g, r, d));
@@ -30,7 +30,7 @@ function territory(g, starts, cap = W * H) {
       const nx = x + dx, nz = z + dz;
       if (nx < 0 || nz < 0 || nx >= W || nz >= H) continue;
       const j = nz * W + nx;
-      if (g.grid[j]) continue;
+      if (g.grid[j] && g.grid[j] !== CRATE) continue;
       if (owner[j] !== -1) { if (owner[j] !== k) count.touch[k] = count.touch[owner[j]] = true; continue; }
       owner[j] = k; count[k]++; queue[tail++] = j;
     }
@@ -48,7 +48,7 @@ function danger(g, r, p) {
     if (o === r || !o.alive) continue;
     const [dx, dz] = DIRS[o.dir];
     const near = Math.abs(o.x + dx - p.x) + Math.abs(o.z + dz - p.z);
-    if (near <= 3) risk += near <= 1 ? 1 : 0.35;
+    if (near <= (g.tight ? 1 : 3)) risk += near <= 1 ? 1 : 0.35;
   }
   return risk;
 }
@@ -56,10 +56,11 @@ function danger(g, r, p) {
 /** Bombes et tirs : lâcher une bombe quand un ennemi est proche, tirer quand un mur ferme la route. */
 function arms(g, r, foe, nerve) {
   if (!g.map) return;
-  if (r.shots && ray(g, r, r.dir, 4) < 4 && (choices(g, r).length < 2 || g.rng() < nerve)) g.fire(r);
+  const room = g.tight ? 3 : 10;
+  if (r.shots && ray(g, r, r.dir, 4) < (g.tight ? 1 : 4) && (choices(g, r).length < 2 || g.rng() < nerve)) g.fire(r);
   const near = foe ? Math.abs(foe.x - r.x) + Math.abs(foe.z - r.z) : 99;
   // Jamais dans une impasse : il faut de la place devant soi pour s'éloigner.
-  if (g.time > 2 && r.out < r.bombs && ray(g, r, r.dir, 10) === 10 && g.rng() < (near < 16 ? nerve : nerve / 12)) g.drop(r);
+  if (g.time > 2 && r.out < r.bombs && ray(g, r, r.dir, room) === room && g.rng() < (near < (g.tight ? 6 : 16) ? nerve : nerve / 12)) g.drop(r);
 }
 
 /** Bonus proche, visible en ligne droite dans cette direction. */
@@ -102,7 +103,7 @@ function pilot() {
     // Un seul chasseur à la fois : les autres occupent le terrain.
     const hunter = g.riders.find((o) => o.alive && o.team === r.team) === r;
     const foe = hunter ? target(g, r) : null;
-    arms(g, r, target(g, r), 0.12);
+    arms(g, r, target(g, r), g.tight ? 0.05 : 0.12);
     const lead = 5 + r.id * 3;
     const [fx, fz] = foe ? DIRS[foe.dir] : [0, 0];
     let best = r.dir, top = -Infinity;
@@ -139,7 +140,8 @@ function ace() {
       const alone = sealed || own >= 90 ? own : territory(g, [p])[0];
       let score = own - 1.1 * theirs + (d === r.dir ? 1.5 : 0);
       score -= danger(g, r, p) * 500 - lure(g, r, d);
-      if (alone < 90) score += alone * 6 - 700;      // ne pas s'enfermer
+      const tiny = g.tight ? 45 : 90;
+      if (alone < tiny) score += alone * 6 - tiny * 8;      // ne pas s'enfermer
       if (sealed) score += walls(g, p) * 2.5; // seul dans sa poche : la remplir serré
       if (score > top) { top = score; best = d; }
     }

@@ -4,16 +4,19 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { W, H, DIRS, BLAST, CRATE, WALL } from './engine.js';
-import { AVENUES, STREETS } from './city.js';
+import { W, H, DIRS, BLAST, CRATE, SOLID } from './engine.js';
+import { AREA } from './city.js';
 
 // Les couleurs du jeu. Joueur, puis trois rouges proches mais distincts.
 const HERO = new THREE.Color('#2f78ff');
 const FOES = ['#ff2438', '#ff4a1c', '#e8124a'].map((c) => new THREE.Color(c));
+// Échelles selon la carte : grand plateau vu de haut, ou rues d'une case vues de plus près.
+const WIDE = { tall: 1.25, thick: 0.4, ship: 1.5, fat: 1.15, nose: 1.1, tail: 2.6, prop: 1, bits: 1, wave: 1 };
+const TIGHT = { tall: 0.5, thick: 0.3, ship: 0.52, fat: 1.5, nose: 0.25, tail: 0.75, prop: 0.36, bits: 0.42, wave: 0.45 };
 const BONUS = { bombs: new THREE.Color('#ffb21f'), power: new THREE.Color('#c6ff2e'), shots: new THREE.Color('#f3ecff') };
 const VOID = new THREE.Color('#08040f');
 const HAZE = new THREE.Color('#2a1358'); // couleur de l'horizon, où tout se fond
-const MAX_SEG = 1200, MAX_CUBES = 2200, RIPPLES = 6, TALL = 1.25, THICK = 0.4;
+const MAX_SEG = 1200, MAX_CUBES = 2200, RIPPLES = 6;
 const wx = (x) => x - W / 2 + 0.5, wz = (z) => z - H / 2 + 0.5;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const ease = (k) => k * k * (3 - 2 * k);
@@ -38,8 +41,8 @@ const FLOOR = {
       vec3 base=mix(vec3(.0075,.0035,.02),vec3(.012,.005,.031),chk);
       vec3 ink=vec3(.017,.008,.062)*fine+vec3(.07,.028,.21)*major;
       vec3 st=texture2D(uStreet,g/S).rgb; // rues : trottoirs (r), marquages (g)
-      base=mix(base,vec3(.010,.008,.022),uCity); ink*=1.-uCity*.86;
-      vec3 c=base+uCity*(vec3(.05,.03,.13)*st.r+vec3(.34,.24,.62)*st.g)+ink*(.75+.25*sin(uTime*.6+r*.12));
+      base=mix(base,vec3(.010,.008,.022),uCity); ink*=1.-uCity;
+      vec3 c=base+uCity*(vec3(.04,.028,.105)*st.r+vec3(.34,.24,.62)*st.g)+ink*(.75+.25*sin(uTime*.6+r*.12));
       for(int i=0;i<4;i++){ float d=length(vP-uHead[i].xy); c+=uHeadCol[i]*uHead[i].z*(exp(-d*.55)*.07+(fine*.16+major*.5)*exp(-d*.3)*.6); }
       for(int i=0;i<${RIPPLES};i++){ float d=length(vP-uRip[i].xy), R=uRip[i].z*26.; float k=exp(-abs(d-R)*.8)*uRip[i].w*exp(-uRip[i].z*2.6);
         c+=uRipCol[i]*k*(.03+.7*max(fine,major)); }
@@ -84,12 +87,12 @@ const CITY = {
     float hash(vec2 p){ return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5); }
     void main(){
       if(length(vW.xz)>uReveal-7.) discard;
-      vec2 g=vW.xz-vN.xz*.02+S*.5, c=floor(g), f=fract(g); float crate=step(vB.y,254.5);
-      float e=max(max((1.-same(c+vec2(1,0)))*smoothstep(.74,.84,f.x),(1.-same(c-vec2(1,0)))*smoothstep(.26,.16,f.x)),
-                  max((1.-same(c+vec2(0,1)))*smoothstep(.74,.84,f.y),(1.-same(c-vec2(0,1)))*smoothstep(.26,.16,f.y)));
-      vec2 u=floor(g/3.); float vent=step(.72,hash(u))*step(.25,fract(g.x/3.))*step(.35,fract(g.y/3.));
-      vec3 roof=vec3(.020,.012,.052)+vec3(.018,.010,.04)*vent+vec3(.22,.13,.62)*e;
-      float along=mix(vW.x,vW.z,abs(vN.x)); vec2 q=vec2(along*1.6,vW.y*2.2);
+      vec2 g=vW.xz-vN.xz*.02+S*.5, c=floor(g), f=fract(g); float crate=step(abs(vB.y-254.),.5), out_=step(vB.y,253.5);
+      float e=max(max((1.-same(c+vec2(1,0)))*smoothstep(.87,.92,f.x),(1.-same(c-vec2(1,0)))*smoothstep(.13,.08,f.x)),
+                  max((1.-same(c+vec2(0,1)))*smoothstep(.87,.92,f.y),(1.-same(c-vec2(0,1)))*smoothstep(.13,.08,f.y)));
+      float vent=step(.7,hash(c))*step(.3,f.x)*step(.4,f.y)*step(f.x,.8)*step(f.y,.8);
+      vec3 roof=vec3(.020,.012,.052)+vec3(.03,.018,.07)*vent+vec3(.22,.13,.62)*e; roof=mix(roof,vec3(.009,.005,.024)+vec3(.05,.025,.15)*e,out_);
+      float along=mix(vW.x,vW.z,abs(vN.x)); vec2 q=vec2(along*4.,vW.y*5.);
       float win=step(.3,fract(q.x))*step(.4,fract(q.y))*step(.5,hash(floor(q)+c));
       vec3 side=vec3(.014,.008,.036)+mix(vec3(.2,.1,.6),vec3(.9,.42,.2),step(.8,hash(floor(q)*1.7)))*win*.7;
       vec2 k=abs(fract(g*.5+.5)-.5);
@@ -98,22 +101,21 @@ const CITY = {
     }`,
 };
 
-/** Dessin des rues, vu du ciel : trottoirs en rouge, marquages en vert (lus comme deux couches par le sol). */
+/** Dessin des rues, vu du ciel : dalles du quadrillage en rouge, marquages en vert (deux couches lues par le sol). */
 function streets(map) {
-  const K = 8, c = document.createElement('canvas');
+  const K = 16, c = document.createElement('canvas');
   c.width = W * K; c.height = H * K;
-  const p = c.getContext('2d');
+  const p = c.getContext('2d'), road = (x, z) => x >= 0 && z >= 0 && x < W && z < H && (!map.cells[z * W + x] || map.cells[z * W + x] === CRATE);
   p.fillStyle = '#000'; p.fillRect(0, 0, c.width, c.height);
-  p.fillStyle = '#0f0';
-  for (const x of AVENUES) for (let z = 0; z < H; z += 2) p.fillRect(x * K + 3, z * K, 2, K * 1.1);
-  for (const z of STREETS) for (let x = 0; x < W; x += 2) p.fillRect(x * K, z * K + 3, K * 1.1, 2);
-  for (const x of AVENUES) for (const z of STREETS) { // carrefours et passages piétons
-    p.fillStyle = '#000'; p.fillRect((x - 2.6) * K, (z - 2.6) * K, 6.2 * K, 6.2 * K);
-    p.fillStyle = '#060';
-    for (let n = -2; n <= 2.5; n += 0.9) for (const o of [-2.6, 2.9]) { p.fillRect((x + n) * K, (z + o) * K, 3, 6); p.fillRect((x + o) * K, (z + n) * K, 6, 3); }
+  for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
+    if (!road(x, z)) continue;
+    const e = road(x + 1, z), w = road(x - 1, z), s = road(x, z + 1), n = road(x, z - 1), X = x * K, Z = z * K;
+    p.fillStyle = (x + z) % 2 ? '#700000' : '#4a0000'; p.fillRect(X, Z, K, K);
+    p.fillStyle = '#ff0000'; p.fillRect(X, Z, K, 1); p.fillRect(X, Z, 1, K);
+    p.fillStyle = '#4a6000';
+    if (e && w && !s && !n) p.fillRect(X + 4, Z + 7, 8, 2);
+    if (s && n && !e && !w) p.fillRect(X + 7, Z + 4, 2, 8);
   }
-  p.fillStyle = '#f00';
-  map.cells.forEach((v, i) => { if (v === WALL) p.fillRect((i % W) * K - 6, ((i / W) | 0) * K - 6, K + 12, K + 12); });
   const t = new THREE.CanvasTexture(c);
   t.flipY = false;
   return t;
@@ -139,53 +141,15 @@ function token(kind) {
 }
 const scrap = (o) => o.traverse((m) => { m.geometry?.dispose(); m.material?.dispose(); });
 
-/**
- * Une moto originale et simple : une coque basse à facettes, un pilote couché, feu arrière en V.
- * Elle roule vers +x, posée sur y = 0.
- */
+/** La moto, vue du ciel : un simple fuseau à facettes, à peine plus clair et plus épais que son ruban. Elle roule vers +x. */
 function craft(color) {
-  const std = (k, add, rough = 0.42) => new THREE.MeshStandardMaterial({ color: color.clone().multiplyScalar(k).addScalar(add), metalness: 0.35, roughness: rough, flatShading: true, side: THREE.DoubleSide });
-  const shell = std(1, 0.02), dark = std(0.05, 0.03), suit = std(0.55, 0.22, 0.6);
-  shell.emissive = color.clone().multiplyScalar(0.55); suit.emissive = color.clone().multiplyScalar(0.25); // lisible de très haut
-  const lit = new THREE.MeshBasicMaterial({ color: color.clone().multiplyScalar(1.15).addScalar(0.02) });
-  const hot = new THREE.MeshBasicMaterial({ color: color.clone().addScalar(0.5) });
-  const ship = new THREE.Group();
-  const add = (geo, mat, parent = ship) => { const m = new THREE.Mesh(geo, mat); parent.add(m); return m; };
-  // Un profil vu de côté, épaissi puis pincé vers le haut.
-  const slab = (pts, half, mat, pinch = 0.6) => {
-    const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))), { depth: half * 2, bevelEnabled: false }).translate(0, 0, -half);
-    const p = g.attributes.position, ys = pts.map((q) => q[1]), lo = Math.min(...ys), hi = Math.max(...ys);
-    for (let k = 0; k < p.count; k++) p.setZ(k, p.getZ(k) * (1 - (1 - pinch) * (p.getY(k) - lo) / (hi - lo)));
-    g.computeVertexNormals();
-    return add(g, mat);
-  };
-  const bar = (a, b, w, mat, h = w) => {
-    const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b);
-    const m = add(new THREE.BoxGeometry(w, h, A.distanceTo(B)), mat);
-    m.position.copy(A).lerp(B, 0.5); m.lookAt(B);
-  };
-  // Roues octogonales pleines, à trois rayons lumineux.
-  const wheels = [[0.92, 0.4, 0.2], [-0.82, 0.48, 0.34]].map(([x, radius, width]) => {
-    const w = new THREE.Group();
-    w.position.set(x, radius, 0);
-    add(new THREE.CylinderGeometry(radius, radius, width, 8).rotateX(Math.PI / 2), dark, w);
-    for (let k = 0; k < 3; k++) add(new THREE.BoxGeometry(radius * 0.72, 0.06, width + 0.03).translate(radius * 0.4, 0, 0).rotateZ((k * Math.PI * 2) / 3), lit, w);
-    ship.add(w);
-    return w;
-  });
-  // Une seule coque, longue et basse, du museau à la selle relevée.
-  slab([[1.42, 0.5], [1.02, 0.86], [0.3, 0.98], [-0.3, 0.74], [-1.38, 1.06], [-1.2, 0.72], [-0.5, 0.34], [0.5, 0.3]], 0.27, shell, 0.62);
-  // Pilote couché : un buste, un casque.
-  slab([[-0.72, 0.86], [-0.3, 0.76], [0.42, 1.0], [0.3, 1.28], [-0.1, 1.3]], 0.23, suit, 0.8);
-  add(new THREE.IcosahedronGeometry(0.21, 0).scale(1.3, 1, 0.9).translate(0.5, 1.28, 0), dark);
-  for (const z of [-1, 1]) {
-    bar([1.36, 0.52, 0.25 * z], [-1.15, 0.72, 0.27 * z], 0.05, lit);  // trait de flanc
-    bar([-1.38, 0.98, 0.04 * z], [-1.42, 1.22, 0.3 * z], 0.08, hot);  // feu en V
-  }
-  ship.position.x = -1.7; // le nez touche l'obstacle au moment du choc, pas avant
-  const root = new THREE.Group();
+  const tone = color.clone().lerp(new THREE.Color('#ffffff'), 0.2);
+  const outline = [[1.4, 0], [0.7, 0.34], [-1.1, 0.34], [-1.4, 0.16], [-1.4, -0.16], [-1.1, -0.34], [0.7, -0.34]];
+  const geo = new THREE.ExtrudeGeometry(new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y))), { depth: 0.75, bevelEnabled: false }).rotateX(-Math.PI / 2);
+  const ship = new THREE.Group(), root = new THREE.Group();
+  ship.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: tone })));
   root.add(ship);
-  return { root, ship, wheels };
+  return { root, ship };
 }
 
 export class View {
@@ -200,6 +164,7 @@ export class View {
     key.position.set(-12, 30, 14);
     this.scene.add(key);
 
+    this.k = WIDE; this.close = false;
     this.time = 0; this.blend = 0; this.want = 0; this.shake = 0; this.reveal = 0;
     this.eye = new THREE.Vector3(); this.look = new THREE.Vector3();
     this.buildFloor(); this.buildAbyss(); this.buildCubes();
@@ -320,6 +285,8 @@ export class View {
   }
 
   cube(x, y, z, vx, vy, vz, size, life, color) {
+    const b = this.k.bits;
+    vx *= b; vy *= Math.sqrt(b); vz *= b; size *= b;
     const i = this.nextCube++ % MAX_CUBES;
     Object.assign(this.cubes[i], { x, y, z, vx, vy, vz, size, life, full: life, spin: Math.random() * 6 });
     this.cubeMesh.setColorAt(i, color);
@@ -328,7 +295,7 @@ export class View {
 
   ripple(x, z, power, color) {
     const i = this.nextRip++ % RIPPLES;
-    this.floorU.uRip.value[i].set(x, z, 0, power);
+    this.floorU.uRip.value[i].set(x, z, 0, power * this.k.wave);
     this.floorU.uRipCol.value[i].copy(color);
   }
 
@@ -346,7 +313,7 @@ export class View {
     let foe = 0;
     this.riders = game.riders.map((g) => {
       const color = g.team === 0 ? HERO : FOES[foe++ % FOES.length];
-      const { root, ship, wheels } = craft(color);
+      const { root, ship } = craft(color);
       const geo = new THREE.BoxGeometry(1, 1, 1).translate(0.5, 0.5, 0);
       const seg = new THREE.InstancedBufferAttribute(new Float32Array(MAX_SEG * 2), 2);
       geo.setAttribute('aSeg', seg);
@@ -354,11 +321,14 @@ export class View {
       const wall = new THREE.InstancedMesh(geo, mat, MAX_SEG);
       wall.frustumCulled = false; wall.count = 0;
       this.scene.add(root, wall);
-      return { g, root, ship, wheels, wall, seg, color, yaw: -g.dir * Math.PI / 2, bank: 0, erased: 0, done: 0, base: 0, dead: 0, x: wx(g.x), z: wz(g.z) };
+      return { g, root, ship, wall, seg, color, yaw: -g.dir * Math.PI / 2, bank: 0, erased: 0, done: 0, base: 0, dead: 0, x: wx(g.x), z: wz(g.z) };
     });
   }
 
   loadCity(map) {
+    this.close = !!map?.tight;
+    this.k = this.close ? TIGHT : WIDE;
+    this.frame();
     for (const o of this.props.values()) { this.scene.remove(o); scrap(o); }
     for (const b of this.beams) { this.scene.remove(b); scrap(b); }
     this.props.clear(); this.beams = [];
@@ -385,22 +355,24 @@ export class View {
     const get = (k, make) => { if (!this.props.has(k)) { const o = make(); this.props.set(k, o); this.scene.add(o); } return this.props.get(k); };
     for (const b of bombs) {
       const o = get(b, () => charge(this.riders[b.id].color)), left = Math.max(0, b.at - time);
+      o.scale.setScalar(this.k.prop);
       o.position.set(wx(b.x), 0, wz(b.z));
       o.core.scale.setScalar(1 + 0.35 * Math.abs(Math.sin(18 / (left + 0.45)))); // bat de plus en plus vite
       o.core.rotation.y = time * 5;
     }
     for (const it of items) {
       const o = get(it, () => token(it.kind));
-      o.position.set(wx(it.x), 0.5 + Math.sin(this.time * 4 + it.x) * 0.2, wz(it.z));
+      o.scale.setScalar(this.close ? 0.25 : 1);
+      o.position.set(wx(it.x), (0.5 + Math.sin(this.time * 4 + it.x) * 0.2) * this.k.prop, wz(it.z));
       o.rotation.y = this.time * 1.5;
     }
     // Souffle : quatre murs faits du même ruban que les motos.
     for (const b of blasts) {
       const o = get(b, () => {
-        const geo = new THREE.BoxGeometry(1, 1, 1).translate(0.5, 0.5, 0), wide = 0.85, m = new THREE.Matrix4();
+        const geo = new THREE.BoxGeometry(1, 1, 1).translate(0.5, 0.5, 0), wide = this.close ? 0.62 : 0.85, m = new THREE.Matrix4();
         geo.setAttribute('aSeg', new THREE.InstancedBufferAttribute(new Float32Array(b.arms.flatMap((n) => [0, n + 0.5])), 2));
         const mesh = new THREE.InstancedMesh(geo, new THREE.ShaderMaterial({ ...RIBBON, transparent: true, depthWrite: false, uniforms: { uCol: { value: this.riders[b.id].color }, uTime: { value: 0 }, uHead: { value: 0 }, uDead: { value: 0 }, uTail: { value: 0 }, uMask: this.maskU, uMine: { value: BLAST + b.id } } }), 4);
-        b.arms.forEach((n, d) => mesh.setMatrixAt(d, m.makeRotationY(-d * Math.PI / 2).multiply(new THREE.Matrix4().makeScale(n + 0.5, 2.1, wide)).setPosition(wx(b.x), 0.03, wz(b.z))));
+        b.arms.forEach((n, d) => mesh.setMatrixAt(d, m.makeRotationY(-d * Math.PI / 2).multiply(new THREE.Matrix4().makeScale(n + 0.5, this.close ? 0.75 : 2.1, wide)).setPosition(wx(b.x), 0.03, wz(b.z))));
         mesh.frustumCulled = false;
         return mesh;
       });
@@ -432,8 +404,8 @@ export class View {
       for (let n = 0; n < 60; n++) { const a = Math.random() * 6.283, v = 4 + Math.random() * 13; this.cube(x, 1, z, Math.cos(a) * v, 4 + Math.random() * 9, Math.sin(a) * v, 0.2 + Math.random() * 0.35, 0.5 + Math.random() * 0.7, r.color); }
     }
     if (e.type === 'shot') {
-      const len = Math.abs(e.tx - e.x) + Math.abs(e.tz - e.z), beam = new THREE.Mesh(new THREE.BoxGeometry(len, 0.5, 0.7).translate(len / 2, 0, 0), new THREE.MeshBasicMaterial({ color: r.color.clone().addScalar(0.45) }));
-      beam.position.set(wx(e.x), 1.1, wz(e.z)); beam.rotation.y = -r.g.dir * Math.PI / 2; beam.born = this.time;
+      const len = Math.abs(e.tx - e.x) + Math.abs(e.tz - e.z), beam = new THREE.Mesh(new THREE.BoxGeometry(len, 0.5 * this.k.prop, 0.7 * this.k.prop).translate(len / 2, 0, 0), new THREE.MeshBasicMaterial({ color: r.color.clone().addScalar(0.45) }));
+      beam.position.set(wx(e.x), 1.1 * this.k.prop, wz(e.z)); beam.rotation.y = -r.g.dir * Math.PI / 2; beam.born = this.time;
       this.scene.add(beam); this.beams.push(beam);
       this.ripple(wx(e.tx), wz(e.tz), 0.6, r.color);
     }
@@ -480,18 +452,18 @@ export class View {
     r.root.position.set(r.x, (1 - born) * 9, r.z);
     r.root.rotation.y = r.yaw;
     r.ship.rotation.x = -r.bank;
-    if (g.alive) for (const w of r.wheels) w.rotation.z -= dt * (g.boosting ? 26 : 15) * (this.rolling ? 1 : 0);
-    r.ship.scale.setScalar(this.small ? 2.4 : 1.95);
-    r.ship.rotation.z = g.boosting ? 0.07 : 0; // l'avant se lève à l'accélération
-    if (g.boosting) this.cube(r.x - dx * 2, 0.5, r.z - dz * 2, -dx * 6 + (Math.random() - 0.5) * 3, Math.random() * 2, -dz * 6 + (Math.random() - 0.5) * 3, 0.16, 0.35, r.color);
+    const size = this.k.ship * (this.small && !this.close ? 1.23 : 1);
+    r.ship.scale.set(size, size, size * this.k.fat);
+    r.ship.position.x = -this.k.nose;
+    if (g.boosting) this.cube(r.x - dx * this.k.tail * 0.6, 0.4, r.z - dz * this.k.tail * 0.6, -dx * 6 + (Math.random() - 0.5) * 3, Math.random() * 2, -dz * 6 + (Math.random() - 0.5) * 3, 0.16, 0.35, r.color);
 
     // Ruban : un pavé par ligne droite ; seul le dernier change.
-    const p = g.points, n = Math.min(p.length, MAX_SEG), m = r.wall.instanceMatrix.array;
+    const K = this.k, p = g.points, n = Math.min(p.length, MAX_SEG), m = r.wall.instanceMatrix.array;
     for (let s = Math.max(0, r.done); s < n; s++) {
       const a = p[s], b = p[s + 1], [ux, uz] = DIRS[a.dir];
-      const len = b ? Math.abs(b.x - a.x) + Math.abs(b.z - a.z) : Math.max(0, Math.abs(g.x - a.x) + Math.abs(g.z - a.z) + g.t - 3.4);
-      const L = len + (b ? THICK : THICK / 2), o = s * 16;
-      m.set([ux * L, 0, uz * L, 0, 0, TALL, 0, 0, -uz * THICK, 0, ux * THICK, 0, wx(a.x) - ux * THICK / 2, 0.02, wz(a.z) - uz * THICK / 2, 1], o);
+      const len = b ? Math.abs(b.x - a.x) + Math.abs(b.z - a.z) : Math.max(0, Math.abs(g.x - a.x) + Math.abs(g.z - a.z) + g.t - K.tail);
+      const L = len + (b ? K.thick : K.thick / 2), o = s * 16;
+      m.set([ux * L, 0, uz * L, 0, 0, K.tall, 0, 0, -uz * K.thick, 0, ux * K.thick, 0, wx(a.x) - ux * K.thick / 2, 0.02, wz(a.z) - uz * K.thick / 2, 1], o);
       r.seg.array[s * 2] = r.base; r.seg.array[s * 2 + 1] = L;
       r.wall.material.uniforms.uHead.value = r.base + len;
       if (b) { r.base += len; r.done = s + 1; }
@@ -517,7 +489,7 @@ export class View {
   glow() {
     const { grid } = this.game, p = this.pixels;
     for (let i = 0, q = 0; i < grid.length; i++, q += 4) {
-      const v = grid[i], r = v && v < CRATE ? this.riders[v >= BLAST ? v - BLAST : v - 1] : null;
+      const v = grid[i], r = v && v < SOLID ? this.riders[v >= BLAST ? v - BLAST : v - 1] : null;
       const f = r ? 255 * (v >= BLAST ? 1 : 1 - r.dead) : 0;
       p[q] = f && r.color.r * f; p[q + 1] = f && r.color.g * f; p[q + 2] = f && r.color.b * f;
     }
@@ -541,33 +513,38 @@ export class View {
 
   /** En portrait, la grille est tournée d'un quart de tour : l'est est en haut de l'écran. */
   get tall() { return this.camera.aspect < 1; }
+  get turned() { return this.tall; }
 
-  /** Recul nécessaire pour voir toute la grille, avec de la place pour l'affichage. */
+  /** Recul nécessaire pour voir toute la carte, avec de la place pour l'affichage. */
   frame() {
-    const cam = this.camera, tall = this.tall, tilt = 1.2, p = new THREE.Vector3();
+    const cam = this.camera, tall = this.tall, tilt = this.close ? 1.36 : 1.2, p = new THREE.Vector3();
     cam.fov = 34; cam.updateProjectionMatrix();
-    let near = 40, far = 500;
+    // La Ville ne montre que son quartier jouable ; la Grille, tout le plateau.
+    const [hw, hh] = this.close ? [(AREA.x1 - AREA.x0) / 2 + 1, (AREA.z1 - AREA.z0) / 2 + 1] : [W / 2 + 1, H / 2 + 1];
+    const [cx, cz] = this.center = this.close ? [wx((AREA.x0 + AREA.x1) / 2), wz((AREA.z0 + AREA.z1) / 2)] : [0, 0];
+    let near = 15, far = 500;
     for (let n = 0; n < 22; n++) {
       const d = (near + far) / 2, back = Math.cos(tilt) * d;
-      cam.position.set(tall ? -back : 0, Math.sin(tilt) * d, tall ? 0 : back);
-      cam.lookAt(0, 0, 0); cam.updateMatrixWorld();
-      const fits = [-1, 1].every((x) => [-1, 1].every((z) => { p.set(x * (W / 2 + 1), 0, z * (H / 2 + 1)).project(cam); return Math.abs(p.x) < 0.96 && Math.abs(p.y) < (tall ? 0.8 : 0.88); }));
+      cam.position.set(cx - (tall ? back : 0), Math.sin(tilt) * d, cz + (tall ? 0 : back));
+      cam.lookAt(cx, 0, cz); cam.updateMatrixWorld();
+      const fits = [-1, 1].every((x) => [-1, 1].every((z) => { p.set(cx + x * hw, 0, cz + z * hh).project(cam); return Math.abs(p.x) < 0.96 && Math.abs(p.y) < (tall ? 0.8 : 0.88); }));
       if (fits) far = d; else near = d;
     }
-    this.top = [tall ? -Math.cos(tilt) * far : 0, Math.sin(tilt) * far, tall ? 0 : Math.cos(tilt) * far];
+    this.top = [cx - (tall ? Math.cos(tilt) * far : 0), Math.sin(tilt) * far, cz + (tall ? 0 : Math.cos(tilt) * far)];
   }
 
-  /** Caméra : 0 = accueil, tournante ; 1 = jeu, fixe au-dessus de toute la grille. */
+  /** Caméra : 0 = accueil, tournante ; 1 = jeu, fixe au-dessus de toute la carte. */
   aim(dt) {
     const cam = this.camera, tall = this.tall;
     this.blend += (this.want - this.blend) * (1 - Math.exp(-dt * 2.6));
     if (Math.abs(this.want - this.blend) < 0.001) this.blend = this.want;
     const k = ease(this.blend), mix = (u, v) => u + (v - u) * k;
-    const a = 0.55 + Math.sin(this.time * 0.07) * 0.5, far = tall ? 112 : 70;
-    this.eye.set(mix(Math.sin(a) * far, this.top[0]), mix(tall ? 58 : 30, this.top[1]), mix(Math.cos(a) * far, this.top[2]));
-    this.look.set(mix(tall ? 0 : -14, 0), mix(tall ? 12 : 3, 0), 0);
+    const top = this.top, at = this.center;
+    const zoom = this.close ? 0.5 : 1, a = 0.55 + Math.sin(this.time * 0.07) * 0.5, far = (tall ? 112 : 70) * zoom;
+    this.eye.set(mix(Math.sin(a) * far, top[0]), mix((tall ? 58 : 30) * zoom, top[1]), mix(Math.cos(a) * far, top[2]));
+    this.look.set(mix(tall ? 0 : -14 * zoom, at[0]), mix((tall ? 12 : 3) * zoom, 0), mix(0, at[1]));
     this.shake = Math.max(0, this.shake - dt * 2);
-    const s = this.shake * this.shake;
+    const s = this.shake * this.shake * (this.close ? 0.35 : 1);
     this.eye.x += Math.sin(this.time * 71) * s; this.eye.z += Math.sin(this.time * 59 + 2) * s;
     const fov = mix(38, 34);
     if (Math.abs(fov - cam.fov) > 0.001) { cam.fov = fov; cam.updateProjectionMatrix(); }

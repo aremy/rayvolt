@@ -143,7 +143,7 @@ function boost(on) {
   if (game) hero().wantBoost = on && flying();
 }
 /** Une direction de l'écran (0 droite, 1 bas, 2 gauche, 3 haut), convertie selon l'orientation de la grille. */
-const steer = (dir) => { if (flying()) game.steer(hero(), view.tall ? (dir + 1) % 4 : dir); };
+const steer = (dir) => { if (flying()) game.steer(hero(), view.turned ? (dir + 1) % 4 : dir); };
 const bomb = () => { if (screen === 'play' && phase === 'play') game.drop(hero()); };
 const fire = () => { if (screen === 'play' && phase === 'play' && game.map) game.fire(hero()); };
 const KEYS = { ArrowRight: 0, KeyD: 0, ArrowDown: 1, KeyS: 1, ArrowLeft: 2, KeyA: 2, ArrowUp: 3, KeyW: 3 };

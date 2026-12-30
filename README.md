@@ -11,7 +11,7 @@ Chaque moto laisse un ruban derrière lui. Toucher un ruban ou le bord élimine 
 Deux cartes :
 
 - **Grille** : le duel pur, sans arme.
-- **Ville** : des rues, des immeubles et des caisses. On y lâche des **bombes**, qui explosent en croix ; la croix reste un instant, en mur de lumière mortel pour tous. Un **tir** désintègre le mur ou le ruban devant soi et ouvre un passage. Tout peut se démolir.
+- **Ville** : des rues d'une case de large, tirées au sort à chaque manche. Un virage demandé attend le prochain carrefour ; un immeuble arrête la moto sans l'éliminer, sauf si elle traîne. Rouler dans une caisse la brise et donne son bonus. On y lâche des **bombes**, qui explosent en croix ; la croix reste un instant, en mur de lumière mortel pour tous. Un **tir** désintègre le mur ou le ruban devant soi et ouvre un passage. Les immeubles du quartier se démolissent.
 
 Bonus de la Ville, dans les caisses ou dans les rues : losange orange, une bombe de plus ; croix verte, souffle plus long ; double flèche blanche, deux tirs.
 
