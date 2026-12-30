@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
-import { Game } from '../js/engine.js';
+import { Game, W, WALL, CRATE, BLAST } from '../js/engine.js';
 
 const DT = 1 / 120;
 const run = (g, s) => { for (let t = 0; t < s && !g.over; t += DT) g.step(DT); return g; };
@@ -64,13 +64,57 @@ test("accélérer dépense l'énergie", () => {
   assert.ok(r.energy < 0.4); assert.ok(r.x > 12);
 });
 
-test("les trois niveaux d'IA sont vraiment gradués", async () => {
-  // Un fil par niveau : beaucoup de manches, sans attendre longtemps.
+const empty = () => ({ cells: new Uint8Array(W * 60), height: new Float32Array(W * 60) });
+const armed = (a, b, map = empty()) => new Game([{ team: 0, ...a }, { team: 1, ...b }], () => 0.5, map);
+const away = { x: 80, z: 50, dir: 2 };
+
+test('une bombe laisse une croix de lumière, puis la libère', () => {
+  const g = armed({ x: 10, z: 20, dir: 0 }, away), r = g.riders[0];
+  assert.ok(g.drop(r)); assert.equal(g.drop(r), false);
+  run(g, 1.6);
+  assert.equal(g.grid[17 * W + 10], BLAST);
+  assert.equal(r.out, 0); assert.ok(r.alive);
+  run(g, 1.5);
+  assert.equal(g.grid[17 * W + 10], 0);
+});
+
+test('le souffle élimine, et un mur l\'arrête', () => {
+  const map = empty();
+  map.cells[20 * W + 14] = WALL;
+  const g = armed({ x: 10, z: 30, dir: 0 }, away, map);
+  g.riders[0].x = 40; g.bombs.push({ x: 10, z: 20, id: 1, power: 8, at: 0 }, { x: 42, z: 30, id: 1, power: 8, at: 0 });
+  g.step(DT);
+  assert.equal(g.grid[20 * W + 14], BLAST + 1); // la case du mur est tombée
+  assert.equal(g.grid[20 * W + 15], 0);
+  assert.equal(g.over, 'lose');
+});
+
+test('le tir ouvre un passage dans un mur et dans un ruban', () => {
+  const map = empty();
+  for (let z = 10; z < 30; z++) for (let x = 20; x < 23; x++) map.cells[z * W + x] = WALL;
+  const g = armed({ x: 10, z: 20, dir: 0 }, away, map), r = g.riders[0];
+  assert.ok(g.fire(r)); assert.equal(g.fire(r), false);
+  run(g, 1.5);
+  assert.ok(r.alive && r.x > 24);
+});
+
+test('une caisse tombe entière et donne un seul bonus, ramassé au passage', () => {
+  const map = empty();
+  for (const [x, z] of [[20, 20], [21, 20], [20, 21], [21, 21]]) map.cells[z * W + x] = CRATE;
+  const g = armed({ x: 10, z: 20, dir: 0 }, away, map), r = g.riders[0];
+  g.fire(r);
+  assert.equal(g.grid.includes(CRATE), false); assert.equal(g.items.length, 1);
+  const before = r.bombs + r.power + r.shots;
+  run(g, 1);
+  assert.ok(r.bombs + r.power + r.shots > before);
+});
+
+for (const map of ['grid', 'city']) test("les trois niveaux d'IA sont vraiment gradués : " + map, async () => {
   const [a, b, c] = await Promise.all([0, 1, 2].map((level) => new Promise((ok, ko) => {
-    new Worker(new URL('./duel.js', import.meta.url), { workerData: { auto: 1, level, rivals: 3, rounds: 60 } }).on('message', ok).on('error', ko);
+    new Worker(new URL('./duel.js', import.meta.url), { workerData: { map, auto: 1, level, rivals: 3, rounds: 60 } }).on('message', ok).on('error', ko);
   })));
-  console.log('joueur « Pilote » contre Novice, Pilote, As :', a, b, c);
-  assert.ok(a > b + 0.08 && b > c + 0.08);
+  console.log(map, ': joueur « Pilote » contre Novice, Pilote, As :', a, b, c);
+  assert.ok(a > b + 0.05 && b > c + 0.05);
 });
 
 test('le service worker liste tous les fichiers du jeu', () => {

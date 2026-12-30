@@ -45,6 +45,13 @@ section, #call, #hint { position: absolute; pointer-events: none; }
 #boostbar i { display: block; height: 100%; background: var(--hero); transform-origin: left; }
 #boostbar.burn i { background: #fff; }
 
+#kit { display: none; position: absolute; top: var(--t); left: calc(var(--l) * .6); gap: calc(var(--u) * .9); font-weight: 800; }
+.armed #kit { display: flex; } #kit span { display: flex; align-items: center; gap: .35em; } #kit svg { width: 1em; }
+.arm { position: absolute; display: none; left: calc(var(--l) * .5); width: calc(var(--u) * 4.4); padding: calc(var(--u) * .8); background: #08040f66; clip-path: polygon(0 0, 78% 0, 100% 22%, 100% 100%, 22% 100%, 0 78%); }
+.arm svg { display: block; fill: none; stroke-width: 3; } .arm:active { background: #ffffff33; }
+#touchBomb { bottom: var(--b); stroke: #ffb21f; } #touchFire { bottom: calc(var(--b) + var(--u) * 4.9); stroke: #f3ecff; } .empty #touchFire { opacity: .3; }
+.touch.armed[data-screen=play] .arm { display: block; }
+
 #call { inset: 0; display: grid; place-items: center; font-weight: 800; font-size: min(17vw, 26vh); line-height: 1; text-align: center; opacity: 0; }
 #call.long { font-size: min(9.5vw, 17vh); }
 #call.go { animation: call .55s cubic-bezier(.1, .8, .3, 1); } #call.stay { animation: stay .4s cubic-bezier(.1, .8, .3, 1) forwards; }
@@ -71,5 +78,10 @@ body:not([data-screen=home]) #home .row, body:not([data-screen=pause]):not([data
   #home { background: linear-gradient(0deg, #08040fe6, #08040f55 45%, transparent 60%, #08040f88); }
   #logo { width: calc(100vw - var(--l) - var(--r) - 5vw); margin-top: calc(var(--u) * 2); }
   :root { --u: clamp(17px, 4.6vw, 30px); }
+}
+@media (orientation: portrait) {
+  #touchFire { bottom: var(--b); left: calc(var(--l) * .5 + var(--u) * 4.8); }
+  #kit { top: calc(var(--t) + var(--u) * 1.4); left: 50%; transform: translateX(-50%); }
+  .touch #boostbar { bottom: calc(var(--b) + var(--u) * 5.2); }
 }
 @media (prefers-reduced-motion: reduce) { #home, .row, .row::before { transition: none; } #logo path { stroke-dashoffset: 0; animation: none !important; } }

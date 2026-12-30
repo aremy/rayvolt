@@ -8,6 +8,13 @@ Duel de rubans de lumière sur une grille suspendue, à moto, vu de dessus. Tél
 
 Chaque moto laisse un ruban derrière lui. Toucher un ruban ou le bord élimine ; le ruban d'un éliminé vole en éclats et libère la grille. Les rubans s'effacent par la queue après une certaine distance, qui s'allonge au fil de la manche. Une manche est gagnée quand tous les rouges sont tombés, une partie en trois manches.
 
+Deux cartes :
+
+- **Grille** : le duel pur, sans arme.
+- **Ville** : des rues, des immeubles et des caisses. On y lâche des **bombes**, qui explosent en croix ; la croix reste un instant, en mur de lumière mortel pour tous. Un **tir** désintègre le mur ou le ruban devant soi et ouvre un passage. Tout peut se démolir.
+
+Bonus de la Ville, dans les caisses ou dans les rues : losange orange, une bombe de plus ; croix verte, souffle plus long ; double flèche blanche, deux tirs.
+
 - **1 à 3 adversaires rouges**, sur trois niveaux : *Novice* voit court et se trompe, *Pilote* vient couper la route, *As* raisonne en territoire et ferme les portes.
 - **Accélération** : elle vide la jauge, qui remonte surtout en longeant un ruban ou un bord.
 
@@ -15,6 +22,8 @@ Chaque moto laisse un ruban derrière lui. Toucher un ruban ou le bord élimine 
 |---|---|---|---|
 | Tourner | flèches, ZQSD ou WASD | glisser, sans lever le pouce | croix ou stick |
 | Accélérer | Espace ou Maj | bouton à droite | A ou gâchette |
+| Bombe (Ville) | X ou K | losange, à gauche | X |
+| Tir (Ville) | C ou L | double flèche, à gauche | B |
 | Pause | Échap ou P | bouton en haut | Start |
 
 ## Installer comme une application

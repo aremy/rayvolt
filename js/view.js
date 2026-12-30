@@ -4,11 +4,13 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { W, H, DIRS } from './engine.js';
+import { W, H, DIRS, BLAST, CRATE, WALL } from './engine.js';
+import { AVENUES, STREETS } from './city.js';
 
 // Les couleurs du jeu. Joueur, puis trois rouges proches mais distincts.
 const HERO = new THREE.Color('#2f78ff');
-const FOES = ['#ff2438', '#ff4326', '#ff1f5e'].map((c) => new THREE.Color(c));
+const FOES = ['#ff2438', '#ff4a1c', '#e8124a'].map((c) => new THREE.Color(c));
+const BONUS = { bombs: new THREE.Color('#ffb21f'), power: new THREE.Color('#c6ff2e'), shots: new THREE.Color('#f3ecff') };
 const VOID = new THREE.Color('#08040f');
 const HAZE = new THREE.Color('#2a1358'); // couleur de l'horizon, où tout se fond
 const MAX_SEG = 1200, MAX_CUBES = 2200, RIPPLES = 6, TALL = 1.25, THICK = 0.4;
@@ -20,7 +22,7 @@ const FLOOR = {
   vertexShader: `varying vec2 vP; void main(){ vP=position.xz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
   fragmentShader: `
     varying vec2 vP;
-    uniform sampler2D uMap; uniform float uTime, uReveal;
+    uniform sampler2D uMap, uStreet; uniform float uTime, uReveal, uCity;
     uniform vec4 uHead[4]; uniform vec3 uHeadCol[4]; uniform vec4 uRip[${RIPPLES}]; uniform vec3 uRipCol[${RIPPLES}];
     const vec2 S=vec2(${W}.,${H}.);
     float lines(vec2 g,float w){ vec2 d=abs(fract(g)-.5), f=fwidth(g); vec2 l=smoothstep(w+f,vec2(w),d)*clamp(w*2.5/f,.0,1.); return max(l.x,l.y); }
@@ -35,7 +37,9 @@ const FLOOR = {
       vec2 cell=floor((g-.5)/6.); float chk=mod(cell.x+cell.y,2.);
       vec3 base=mix(vec3(.0075,.0035,.02),vec3(.012,.005,.031),chk);
       vec3 ink=vec3(.017,.008,.062)*fine+vec3(.07,.028,.21)*major;
-      vec3 c=base+ink*(.75+.25*sin(uTime*.6+r*.12));
+      vec3 st=texture2D(uStreet,g/S).rgb; // rues : trottoirs (r), marquages (g)
+      base=mix(base,vec3(.010,.008,.022),uCity); ink*=1.-uCity*.86;
+      vec3 c=base+uCity*(vec3(.05,.03,.13)*st.r+vec3(.34,.24,.62)*st.g)+ink*(.75+.25*sin(uTime*.6+r*.12));
       for(int i=0;i<4;i++){ float d=length(vP-uHead[i].xy); c+=uHeadCol[i]*uHead[i].z*(exp(-d*.55)*.07+(fine*.16+major*.5)*exp(-d*.3)*.6); }
       for(int i=0;i<${RIPPLES};i++){ float d=length(vP-uRip[i].xy), R=uRip[i].z*26.; float k=exp(-abs(d-R)*.8)*uRip[i].w*exp(-uRip[i].z*2.6);
         c+=uRipCol[i]*k*(.03+.7*max(fine,major)); }
@@ -47,15 +51,17 @@ const FLOOR = {
 
 const RIBBON = {
   vertexShader: `
-    attribute vec2 aSeg; varying vec3 vL; varying float vS; varying float vTop;
-    void main(){ vL=position; vS=aSeg.x+position.x*aSeg.y; vTop=step(.5,normal.y);
+    attribute vec2 aSeg; varying vec3 vL; varying float vS; varying float vTop; varying vec2 vG;
+    void main(){ vL=position; vG=(instanceMatrix*vec4(position,1.)).xz; vS=aSeg.x+position.x*aSeg.y; vTop=step(.5,normal.y);
       gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.); }`,
   fragmentShader: `
     varying vec3 vL; varying float vS; varying float vTop;
+    varying vec2 vG; uniform sampler2D uMask; uniform float uMine;
     uniform vec3 uCol; uniform float uTime,uHead,uDead,uTail;
     float hash(vec2 p){ return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5); }
     void main(){
       if(uDead>0. && hash(floor(vec2(vS*3.,vL.y*4.)))<uDead) discard;
+      if(abs(texture2D(uMask,vG/vec2(${W}.,${H}.)+.5).r*255.-uMine)>.5) discard; // trou de bombe ou de tir
       // La queue s'effrite par blocs avant de disparaître.
       if(uTail>0. && hash(floor(vec2(vS*2.5,vL.y*4.+vL.z*3.)))>(vS-uTail)/9.) discard;
       float fresh=exp(-max(uHead-vS,0.)*.22);
@@ -68,6 +74,70 @@ const RIBBON = {
       gl_FragColor=vec4(c,mix(a,1.,vTop));
     }`,
 };
+
+const CITY = {
+  vertexShader: `attribute vec2 aB; varying vec3 vW; varying float vTop; varying vec2 vB; varying vec3 vN;
+    void main(){ vB=aB; vN=normal; vTop=step(.5,normal.y); vec4 w=instanceMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
+  fragmentShader: `varying vec3 vW; varying float vTop; varying vec2 vB; varying vec3 vN; uniform sampler2D uMask; uniform float uTime,uReveal;
+    const vec2 S=vec2(${W}.,${H}.);
+    float same(vec2 c){ return step(abs(texture2D(uMask,(c+.5)/S).r*255.-vB.y),.5); }
+    float hash(vec2 p){ return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5); }
+    void main(){
+      if(length(vW.xz)>uReveal-7.) discard;
+      vec2 g=vW.xz-vN.xz*.02+S*.5, c=floor(g), f=fract(g); float crate=step(vB.y,254.5);
+      float e=max(max((1.-same(c+vec2(1,0)))*smoothstep(.74,.84,f.x),(1.-same(c-vec2(1,0)))*smoothstep(.26,.16,f.x)),
+                  max((1.-same(c+vec2(0,1)))*smoothstep(.74,.84,f.y),(1.-same(c-vec2(0,1)))*smoothstep(.26,.16,f.y)));
+      vec2 u=floor(g/3.); float vent=step(.72,hash(u))*step(.25,fract(g.x/3.))*step(.35,fract(g.y/3.));
+      vec3 roof=vec3(.020,.012,.052)+vec3(.018,.010,.04)*vent+vec3(.22,.13,.62)*e;
+      float along=mix(vW.x,vW.z,abs(vN.x)); vec2 q=vec2(along*1.6,vW.y*2.2);
+      float win=step(.3,fract(q.x))*step(.4,fract(q.y))*step(.5,hash(floor(q)+c));
+      vec3 side=vec3(.014,.008,.036)+mix(vec3(.2,.1,.6),vec3(.9,.42,.2),step(.8,hash(floor(q)*1.7)))*win*.7;
+      vec2 k=abs(fract(g*.5+.5)-.5);
+      vec3 box=mix(vec3(.13,.05,.012),vec3(.9,.42,.07),max(e,smoothstep(.05,.02,abs(k.x-k.y))*vTop))*(.75+.25*sin(uTime*3.+c.x));
+      gl_FragColor=vec4(mix(mix(side,roof,vTop),box,crate),1.);
+    }`,
+};
+
+/** Dessin des rues, vu du ciel : trottoirs en rouge, marquages en vert (lus comme deux couches par le sol). */
+function streets(map) {
+  const K = 8, c = document.createElement('canvas');
+  c.width = W * K; c.height = H * K;
+  const p = c.getContext('2d');
+  p.fillStyle = '#000'; p.fillRect(0, 0, c.width, c.height);
+  p.fillStyle = '#0f0';
+  for (const x of AVENUES) for (let z = 0; z < H; z += 2) p.fillRect(x * K + 3, z * K, 2, K * 1.1);
+  for (const z of STREETS) for (let x = 0; x < W; x += 2) p.fillRect(x * K, z * K + 3, K * 1.1, 2);
+  for (const x of AVENUES) for (const z of STREETS) { // carrefours et passages piétons
+    p.fillStyle = '#000'; p.fillRect((x - 2.6) * K, (z - 2.6) * K, 6.2 * K, 6.2 * K);
+    p.fillStyle = '#060';
+    for (let n = -2; n <= 2.5; n += 0.9) for (const o of [-2.6, 2.9]) { p.fillRect((x + n) * K, (z + o) * K, 3, 6); p.fillRect((x + o) * K, (z + n) * K, 6, 3); }
+  }
+  p.fillStyle = '#f00';
+  map.cells.forEach((v, i) => { if (v === WALL) p.fillRect((i % W) * K - 6, ((i / W) | 0) * K - 6, K + 12, K + 12); });
+  const t = new THREE.CanvasTexture(c);
+  t.flipY = false;
+  return t;
+}
+
+/** Charge : un octaèdre serti dans un trépied. Bonus : trois formes, trois couleurs. */
+function charge(color) {
+  const g = new THREE.Group(), lit = new THREE.MeshBasicMaterial({ color: color.clone().addScalar(0.15) }), dark = new THREE.MeshBasicMaterial({ color: '#160b2c' });
+  g.core = new THREE.Mesh(new THREE.OctahedronGeometry(1.05), lit);
+  g.core.position.y = 2;
+  g.add(g.core);
+  for (let k = 0; k < 3; k++) g.add(new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.35, 0.5).translate(1.1, 1, 0).rotateY(k * 2.094), k ? dark : lit));
+  return g;
+}
+function token(kind) {
+  const g = new THREE.Group(), lit = new THREE.MeshBasicMaterial({ color: BONUS[kind] }), plate = new THREE.MeshBasicMaterial({ color: BONUS[kind].clone().multiplyScalar(0.12) });
+  g.add(new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, 0.3, 6), plate));
+  const add = (geo) => g.add(new THREE.Mesh(geo, lit));
+  if (kind === 'bombs') add(new THREE.OctahedronGeometry(1.05).translate(0, 0.9, 0));
+  if (kind === 'power') { add(new THREE.BoxGeometry(2.7, 0.5, 0.65).translate(0, 0.5, 0)); add(new THREE.BoxGeometry(0.65, 0.5, 2.7).translate(0, 0.5, 0)); }
+  if (kind === 'shots') for (const o of [-0.65, 0.65]) add(new THREE.ConeGeometry(0.75, 1.3, 3).rotateX(-Math.PI / 2).translate(0, 0.6, o));
+  return g;
+}
+const scrap = (o) => o.traverse((m) => { m.geometry?.dispose(); m.material?.dispose(); });
 
 /**
  * Une moto originale et simple : une coque basse à facettes, un pilote couché, feu arrière en V.
@@ -149,6 +219,7 @@ export class View {
 
   resize() {
     this.camera.aspect = innerWidth / innerHeight;
+    this.small = Math.min(innerWidth, innerHeight) < 500;
     this.frame();
     this.renderer.setPixelRatio(this.ratio);
     this.renderer.setSize(innerWidth, innerHeight, false);
@@ -161,13 +232,17 @@ export class View {
     this.map = new THREE.DataTexture(this.pixels, W, H);
     this.map.minFilter = this.map.magFilter = THREE.LinearFilter;
     this.floorU = {
-      uMap: { value: this.map }, uTime: { value: 0 }, uReveal: { value: 0 },
+      uMap: { value: this.map }, uStreet: { value: null }, uCity: { value: 0 }, uTime: { value: 0 }, uReveal: { value: 0 },
       uHead: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) },
       uHeadCol: { value: Array.from({ length: 4 }, () => new THREE.Color()) },
       uRip: { value: Array.from({ length: RIPPLES }, () => new THREE.Vector4(0, 0, 9, 0)) },
       uRipCol: { value: Array.from({ length: RIPPLES }, () => new THREE.Color()) },
     };
     this.nextRip = 0;
+    this.mask = new THREE.DataTexture(new Uint8Array(W * H), W, H, THREE.RedFormat);
+    this.maskU = { value: this.mask };
+    this.props = new Map(); // bombes, souffles et bonus affichés, par objet du moteur
+    this.beams = [];
     const geo = new THREE.PlaneGeometry(W, H).rotateX(-Math.PI / 2);
     this.scene.add(new THREE.Mesh(geo, new THREE.ShaderMaterial({ ...FLOOR, uniforms: this.floorU })));
     // Le plateau : une dalle épaisse, un rebord bas et une arête lumineuse.
@@ -265,7 +340,9 @@ export class View {
       r.wall.geometry.dispose(); r.wall.material.dispose(); r.wall.dispose();
     }
     this.game = game;
-    this.pixels.fill(0);
+    this.mask.image.data = game.grid;
+    this.mask.needsUpdate = true;
+    this.loadCity(game.map);
     let foe = 0;
     this.riders = game.riders.map((g) => {
       const color = g.team === 0 ? HERO : FOES[foe++ % FOES.length];
@@ -273,17 +350,97 @@ export class View {
       const geo = new THREE.BoxGeometry(1, 1, 1).translate(0.5, 0.5, 0);
       const seg = new THREE.InstancedBufferAttribute(new Float32Array(MAX_SEG * 2), 2);
       geo.setAttribute('aSeg', seg);
-      const mat = new THREE.ShaderMaterial({ ...RIBBON, transparent: true, depthWrite: false, uniforms: { uCol: { value: color }, uTime: { value: 0 }, uHead: { value: 0 }, uDead: { value: 0 }, uTail: { value: 0 } } });
+      const mat = new THREE.ShaderMaterial({ ...RIBBON, transparent: true, depthWrite: false, uniforms: { uCol: { value: color }, uTime: { value: 0 }, uHead: { value: 0 }, uDead: { value: 0 }, uTail: { value: 0 }, uMask: this.maskU, uMine: { value: g.id + 1 } } });
       const wall = new THREE.InstancedMesh(geo, mat, MAX_SEG);
       wall.frustumCulled = false; wall.count = 0;
       this.scene.add(root, wall);
-      return { g, root, ship, wheels, wall, seg, color, yaw: -g.dir * Math.PI / 2, bank: 0, painted: 0, erased: 0, done: 0, base: 0, dead: 0, x: wx(g.x), z: wz(g.z) };
+      return { g, root, ship, wheels, wall, seg, color, yaw: -g.dir * Math.PI / 2, bank: 0, erased: 0, done: 0, base: 0, dead: 0, x: wx(g.x), z: wz(g.z) };
+    });
+  }
+
+  loadCity(map) {
+    for (const o of this.props.values()) { this.scene.remove(o); scrap(o); }
+    for (const b of this.beams) { this.scene.remove(b); scrap(b); }
+    this.props.clear(); this.beams = [];
+    if (this.city) { this.scene.remove(this.city); scrap(this.city); this.city.dispose(); this.city = null; }
+    this.floorU.uStreet.value?.dispose();
+    this.floorU.uStreet.value = map ? streets(map) : null;
+    this.floorU.uCity.value = map ? 1 : 0;
+    if (!map) return;
+    const list = [...map.cells.keys()].filter((i) => map.cells[i]);
+    const geo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+    geo.setAttribute('aB', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap((i) => [map.height[i], map.cells[i]])), 2));
+    this.city = new THREE.InstancedMesh(geo, new THREE.ShaderMaterial({ ...CITY, uniforms: { uMask: this.maskU, uTime: this.floorU.uTime, uReveal: this.floorU.uReveal } }), list.length);
+    this.city.frustumCulled = false;
+    const m = new THREE.Matrix4();
+    this.slot = new Map(list.map((i, k) => [i, k]));
+    list.forEach((i, k) => this.city.setMatrixAt(k, m.makeScale(1, map.height[i], 1).setPosition(wx(i % W), 0, wz((i / W) | 0))));
+    this.scene.add(this.city);
+  }
+
+  /** Bombes, souffles et bonus : un objet affiché par objet du moteur. */
+  drawProps() {
+    const { bombs, blasts, items, time } = this.game, live = new Set([...bombs, ...blasts, ...items]);
+    for (const [k, o] of this.props) if (!live.has(k)) { this.scene.remove(o); scrap(o); this.props.delete(k); }
+    const get = (k, make) => { if (!this.props.has(k)) { const o = make(); this.props.set(k, o); this.scene.add(o); } return this.props.get(k); };
+    for (const b of bombs) {
+      const o = get(b, () => charge(this.riders[b.id].color)), left = Math.max(0, b.at - time);
+      o.position.set(wx(b.x), 0, wz(b.z));
+      o.core.scale.setScalar(1 + 0.35 * Math.abs(Math.sin(18 / (left + 0.45)))); // bat de plus en plus vite
+      o.core.rotation.y = time * 5;
+    }
+    for (const it of items) {
+      const o = get(it, () => token(it.kind));
+      o.position.set(wx(it.x), 0.5 + Math.sin(this.time * 4 + it.x) * 0.2, wz(it.z));
+      o.rotation.y = this.time * 1.5;
+    }
+    // Souffle : quatre murs faits du même ruban que les motos.
+    for (const b of blasts) {
+      const o = get(b, () => {
+        const geo = new THREE.BoxGeometry(1, 1, 1).translate(0.5, 0.5, 0), wide = 0.85, m = new THREE.Matrix4();
+        geo.setAttribute('aSeg', new THREE.InstancedBufferAttribute(new Float32Array(b.arms.flatMap((n) => [0, n + 0.5])), 2));
+        const mesh = new THREE.InstancedMesh(geo, new THREE.ShaderMaterial({ ...RIBBON, transparent: true, depthWrite: false, uniforms: { uCol: { value: this.riders[b.id].color }, uTime: { value: 0 }, uHead: { value: 0 }, uDead: { value: 0 }, uTail: { value: 0 }, uMask: this.maskU, uMine: { value: BLAST + b.id } } }), 4);
+        b.arms.forEach((n, d) => mesh.setMatrixAt(d, m.makeRotationY(-d * Math.PI / 2).multiply(new THREE.Matrix4().makeScale(n + 0.5, 2.1, wide)).setPosition(wx(b.x), 0.03, wz(b.z))));
+        mesh.frustumCulled = false;
+        return mesh;
+      });
+      const u = o.material.uniforms, age = (time - b.start) / (b.at - b.start);
+      u.uTime.value = -this.time;
+      u.uDead.value = age < 0.12 ? 0.5 - age * 4 : Math.max(0, (age - 0.6) * 2);
+    }
+    this.beams = this.beams.filter((b) => {
+      b.scale.y = b.scale.z = Math.max(0.01, 1 - (this.time - b.born) / 0.22);
+      if (this.time - b.born < 0.22) return true;
+      this.scene.remove(b); scrap(b);
+      return false;
     });
   }
 
   /** Réagit aux événements du moteur. */
   on(e) {
     const r = this.riders[e.id];
+    if (e.type === 'raze') {
+      const x = wx(e.i % W), z = wz((e.i / W) | 0), k = e.id === undefined ? this.slot.get(e.i) : -1;
+      const crate = k >= 0 && this.game.map.cells[e.i] === CRATE, color = k < 0 ? r.color : crate ? BONUS.bombs : new THREE.Color('#6a45d8');
+      if (k >= 0) { this.city.setMatrixAt(k, new THREE.Matrix4().makeScale(0, 0, 0)); this.city.instanceMatrix.needsUpdate = true; }
+      for (let n = 0; n < 7; n++) this.cube(x, Math.random() * 2, z, (Math.random() - 0.5) * 9, 3 + Math.random() * 8, (Math.random() - 0.5) * 9, 0.25 + Math.random() * 0.35, 0.6 + Math.random() * 0.7, color);
+    }
+    if (e.type === 'blast') {
+      const x = wx(e.x), z = wz(e.z);
+      this.ripple(x, z, 1.1, r.color);
+      if (!calm) this.shake = Math.max(this.shake, 0.6);
+      for (let n = 0; n < 60; n++) { const a = Math.random() * 6.283, v = 4 + Math.random() * 13; this.cube(x, 1, z, Math.cos(a) * v, 4 + Math.random() * 9, Math.sin(a) * v, 0.2 + Math.random() * 0.35, 0.5 + Math.random() * 0.7, r.color); }
+    }
+    if (e.type === 'shot') {
+      const len = Math.abs(e.tx - e.x) + Math.abs(e.tz - e.z), beam = new THREE.Mesh(new THREE.BoxGeometry(len, 0.5, 0.7).translate(len / 2, 0, 0), new THREE.MeshBasicMaterial({ color: r.color.clone().addScalar(0.45) }));
+      beam.position.set(wx(e.x), 1.1, wz(e.z)); beam.rotation.y = -r.g.dir * Math.PI / 2; beam.born = this.time;
+      this.scene.add(beam); this.beams.push(beam);
+      this.ripple(wx(e.tx), wz(e.tz), 0.6, r.color);
+    }
+    if (e.type === 'take') {
+      this.ripple(wx(e.x), wz(e.z), 0.6, BONUS[e.kind]);
+      for (let n = 0; n < 16; n++) this.cube(wx(e.x), 0.8, wz(e.z), (Math.random() - 0.5) * 8, 4 + Math.random() * 6, (Math.random() - 0.5) * 8, 0.25, 0.6, BONUS[e.kind]);
+    }
     if (e.type === 'turn') {
       this.ripple(wx(e.x), wz(e.z), r.g.team ? 0.25 : 0.5, r.color);
       for (let i = 0; i < 6; i++) this.cube(wx(e.x), 0.3, wz(e.z), (Math.random() - 0.5) * 7, 2 + Math.random() * 4, (Math.random() - 0.5) * 7, 0.13, 0.4, r.color);
@@ -300,7 +457,7 @@ export class View {
       }
     }
     if (e.type === 'clear') {
-      const cells = r.g.cells.slice(r.g.tail), stride = Math.max(1, Math.ceil(cells.length / 500));
+      const cells = r.g.cells.slice(r.g.tail).filter((c) => c >= 0), stride = Math.max(1, Math.ceil(cells.length / 500));
       for (let k = 0; k < cells.length; k += stride) {
         const x = wx(cells[k] % W), z = wz((cells[k] / W) | 0);
         this.cube(x, 0.3 + Math.random() * 0.6, z, (Math.random() - 0.5) * 3, 1 + Math.random() * 5, (Math.random() - 0.5) * 3, 0.16 + Math.random() * 0.16, 0.5 + Math.random() * 0.8, r.color);
@@ -324,7 +481,7 @@ export class View {
     r.root.rotation.y = r.yaw;
     r.ship.rotation.x = -r.bank;
     if (g.alive) for (const w of r.wheels) w.rotation.z -= dt * (g.boosting ? 26 : 15) * (this.rolling ? 1 : 0);
-    r.ship.scale.setScalar(1.95);
+    r.ship.scale.setScalar(this.small ? 2.4 : 1.95);
     r.ship.rotation.z = g.boosting ? 0.07 : 0; // l'avant se lève à l'accélération
     if (g.boosting) this.cube(r.x - dx * 2, 0.5, r.z - dz * 2, -dx * 6 + (Math.random() - 0.5) * 3, Math.random() * 2, -dz * 6 + (Math.random() - 0.5) * 3, 0.16, 0.35, r.color);
 
@@ -346,20 +503,24 @@ export class View {
     r.wall.material.uniforms.uDead.value = r.dead;
     r.wall.material.uniforms.uTime.value = this.time;
 
-    // Lumière du ruban posée sur le sol.
-    const put = (c, f) => { const q = c * 4; this.pixels[q] = r.color.r * f; this.pixels[q + 1] = r.color.g * f; this.pixels[q + 2] = r.color.b * f; };
-    const grid = this.game.grid;
     for (; r.erased < g.tail; r.erased++) {
       const c = g.cells[r.erased];
-      if (!grid[c]) put(c, 0);
-      if (g.alive && r.erased % 2) this.cube(wx(c % W), 0.6, wz((c / W) | 0), (Math.random() - 0.5) * 2, 2 + Math.random() * 3, (Math.random() - 0.5) * 2, 0.26, 0.7, r.color);
+      if (g.alive && c >= 0 && r.erased % 2) this.cube(wx(c % W), 0.6, wz((c / W) | 0), (Math.random() - 0.5) * 2, 2 + Math.random() * 3, (Math.random() - 0.5) * 2, 0.26, 0.7, r.color);
     }
     r.wall.material.uniforms.uTail.value = g.tail ? g.tail + (g.alive ? g.t : 0) : 0;
-    if (g.alive) while (r.painted < g.cells.length) put(g.cells[r.painted++], 255);
-    else if (r.painted >= 0) { for (let k = g.tail; k < g.cells.length; k++) { const c = g.cells[k]; if (!grid[c] || grid[c] === g.id + 1) put(c, 255 * (1 - r.dead)); } if (r.dead >= 1) r.painted = -1; }
 
     this.floorU.uHead.value[i].set(r.x, r.z, r.root.visible ? (g.boosting ? 1.5 : 0.9) : 0, 0);
     this.floorU.uHeadCol.value[i].copy(r.color);
+  }
+
+  /** Lumière des rubans et des souffles posée sur le sol. */
+  glow() {
+    const { grid } = this.game, p = this.pixels;
+    for (let i = 0, q = 0; i < grid.length; i++, q += 4) {
+      const v = grid[i], r = v && v < CRATE ? this.riders[v >= BLAST ? v - BLAST : v - 1] : null;
+      const f = r ? 255 * (v >= BLAST ? 1 : 1 - r.dead) : 0;
+      p[q] = f && r.color.r * f; p[q + 1] = f && r.color.g * f; p[q + 2] = f && r.color.b * f;
+    }
   }
 
   drawCubes(dt) {
@@ -424,6 +585,9 @@ export class View {
     for (const r of u.uRip.value) r.z += dt;
     for (let i = this.riders.length; i < 4; i++) u.uHead.value[i].z = 0;
     this.riders.forEach((r, i) => this.drawRider(r, i, dt));
+    this.drawProps();
+    this.glow();
+    this.mask.needsUpdate = true;
     this.map.needsUpdate = true;
     this.drawCubes(dt);
     this.aim(real);

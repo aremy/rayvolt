@@ -1,6 +1,6 @@
 // Écrans, commandes et boucle de jeu.
 import { View } from './view.js';
-import { arena } from './modes.js';
+import { arena, MAPS } from './modes.js';
 import { store, save } from './store.js';
 import { t } from './strings.js';
 import * as sound from './sound.js';
@@ -11,7 +11,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const mode = arena;
 const view = new View($('view'), { adaptive: !query.has('essai') });
 
-let screen = 'boot', game, score = [0, 0], phase = 'demo', clock = 0, count = 0, pace = 1, bank = 0;
+let screen = 'boot', game, score = [0, 0], phase = 'demo', clock = 0, count = 0, pace = 1, bank = 0, shown = '';
 
 // ---------- Listes de menu : flèches, manette, doigt ou souris ----------
 let list = null;
@@ -77,6 +77,7 @@ function home() {
   const toggle = (name, key) => ({ name: t(name), values: t('onoff'), get: () => store[key], set: (v) => { store[key] = v; } });
   menu($('menu'), [
     { name: t('start'), main: true, act: start },
+    { name: t('map'), values: t('maps'), get: () => store.map, set: (v) => { store.map = v; view.reveal = 0; demo(); } },
     { name: t('ai'), red: true, values: t('levels'), get: () => store.level, set: (v) => { store.level = v; } },
     { name: t('rivals'), red: true, values: ['1', '2', '3'], get: () => store.rivals - 1, set: (v) => { store.rivals = v + 1; } },
     toggle('music', 'music'), toggle('sound', 'sound'),
@@ -84,7 +85,7 @@ function home() {
 }
 function demo() {
   phase = 'demo'; clock = 0;
-  game = mode.createRound({ level: 1, rivals: 3, auto: 1 });
+  game = mode.createRound({ level: 1, rivals: 3, auto: 1, map: MAPS[store.map] });
   view.load(game);
 }
 
@@ -101,10 +102,11 @@ function start() {
 }
 function round(wait = 0.9) {
   hush(); show('play'); pips();
-  game = mode.createRound({ level: store.level, rivals: store.rivals });
+  game = mode.createRound({ level: store.level, rivals: store.rivals, map: MAPS[store.map] });
+  body.classList.toggle('armed', !!game.map); shown = '';
   view.load(game); view.reveal = 0;
   phase = 'count'; clock = wait; count = 3; pace = 1; bank = 0;
-  if (store.played < 3) { $('hint').textContent = t(body.classList.contains('touch') ? 'touch' : 'keys'); $('hint').classList.add('on'); }
+  if (store.played < 3) { $('hint').textContent = t(body.classList.contains('touch') ? (game.map ? 'touchCity' : 'touch') : game.map ? 'keysCity' : 'keys'); $('hint').classList.add('on'); }
 }
 function pips() {
   score.forEach((n, side) => {
@@ -142,6 +144,8 @@ function boost(on) {
 }
 /** Une direction de l'écran (0 droite, 1 bas, 2 gauche, 3 haut), convertie selon l'orientation de la grille. */
 const steer = (dir) => { if (flying()) game.steer(hero(), view.tall ? (dir + 1) % 4 : dir); };
+const bomb = () => { if (screen === 'play' && phase === 'play') game.drop(hero()); };
+const fire = () => { if (screen === 'play' && phase === 'play' && game.map) game.fire(hero()); };
 const KEYS = { ArrowRight: 0, KeyD: 0, ArrowDown: 1, KeyS: 1, ArrowLeft: 2, KeyA: 2, ArrowUp: 3, KeyW: 3 };
 
 /** Une direction : tourne en jeu, se déplace dans les menus. */
@@ -163,6 +167,8 @@ addEventListener('keydown', (e) => {
   const gas = e.code === 'Space' || e.key === 'Shift';
   const confirm = e.code === 'Enter' || e.code === 'Space';
   if (screen === 'play' && gas) { if (!e.repeat) boost(true); }
+  else if (screen === 'play' && (e.code === 'KeyX' || e.code === 'KeyK')) { if (!e.repeat) bomb(); }
+  else if (screen === 'play' && (e.code === 'KeyC' || e.code === 'KeyL')) { if (!e.repeat) fire(); }
   else if (e.code in KEYS) { if (!e.repeat || screen !== 'play') direction(KEYS[e.code]); }
   else if (e.code === 'Escape' || e.code === 'KeyP') { if (!e.repeat) back(); }
   else if (confirm && screen !== 'play') { if (!e.repeat) enter(); }
@@ -177,6 +183,8 @@ addEventListener('pointerdown', (e) => {
   sound.wake();
   body.classList.toggle('touch', e.pointerType !== 'mouse');
   if (e.target.closest('#touchPause')) return pause();
+  if (e.target.closest('#touchBomb')) return bomb();
+  if (e.target.closest('#touchFire')) return fire();
   if (e.target.closest('#touchBoost')) { fingers.set(e.pointerId, null); return boost(true); }
   if (e.pointerType !== 'mouse') fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 });
@@ -203,11 +211,13 @@ function gamepad() {
   const b = (i) => !!p.buttons[i]?.pressed, [ax = 0, ay = 0] = p.axes, side = Math.abs(ax) > Math.abs(ay);
   const now = {
     0: b(15) || (side && ax > 0.55), 1: b(13) || (!side && ay > 0.55), 2: b(14) || (side && ax < -0.55), 3: b(12) || (!side && ay < -0.55),
-    a: b(0) || b(7) || b(5), start: b(9), b: b(1),
+    a: b(0) || b(7) || b(5), start: b(9), b: b(1), x: b(2),
   };
   const hit = (k) => now[k] && !pad[k];
   for (let d = 0; d < 4; d++) if (hit(d)) direction(d);
   if (screen === 'play') { if (now.a !== !!pad.a) boost(now.a); } else if (hit('a') && list) { sound.wake(); enter(); }
+  if (screen === 'play' && hit('x')) bomb();
+  if (screen === 'play' && hit('b')) fire();
   if (hit('start') || (hit('b') && screen !== 'play')) back();
   pad = now;
 }
@@ -224,7 +234,8 @@ function advance(dt) {
       if (phase === 'demo') continue;
       const mine = e.id === 0;
       if (e.type === 'crash') { sound.play(mine ? 'crash' : 'far'); if (mine) navigator.vibrate?.(90); }
-      else if (mine && e.type in { turn: 1, boost: 1, graze: 1 }) sound.play(e.type);
+      else if (e.type === 'blast' || e.type === 'shot') sound.play(e.type);
+      else if (mine && e.type in { turn: 1, boost: 1, graze: 1, bomb: 1, take: 1 }) sound.play(e.type);
     }
   }
 }
@@ -261,6 +272,10 @@ function frame(now) {
   const bar = $('boostbar');
   bar.firstElementChild.style.transform = `scaleX(${h.energy})`;
   bar.classList.toggle('burn', h.boosting);
+  if (game.map) { // équipement : bombes prêtes, portée, tirs
+    const kit = [h.bombs - h.out + '/' + h.bombs, h.power, h.shots].join(' ');
+    if (kit !== shown) { shown = kit; kit.split(' ').forEach((v, i) => { $('kit').children[i].lastChild.textContent = v; }); body.classList.toggle('empty', !h.shots); }
+  }
   view.render(phase === 'after' || phase === 'end' ? real * pace : real, real);
 }
 

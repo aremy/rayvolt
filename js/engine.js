@@ -15,6 +15,15 @@ const FADE = 0.45;            // délai avant que le ruban d'un éliminé libèr
 const TRAIL = 60;             // longueur du ruban au départ, en cases
 const GROW = 1.5;             // cases gagnées par seconde : la grille se resserre, la manche finit toujours
 
+// Contenu d'une case : 0 libre, 1 à 9 ruban d'un pilote, puis :
+export const BLAST = 100;     // + numéro du pilote : mur de lumière laissé par une bombe
+export const CRATE = 254;
+export const WALL = 255;
+const FUSE = 1.5, LINGER = 1.3;
+const REACH = 38;             // portée du tir
+const MAX = { bombs: 5, power: 20, shots: 6 };
+const KINDS = ['bombs', 'power', 'shots'];
+
 export function mulberry(seed) {
   let a = seed >>> 0;
   return () => {
@@ -27,16 +36,22 @@ export function mulberry(seed) {
 
 export class Game {
   /** riders : [{ x, z, dir, team, brain }] ; team 0 = joueur, 1 = adversaires ; brain = null pour un humain. */
-  constructor(riders, rng = Math.random) {
+  /** map : { cells, height } pour une carte à murs ; elle active bombes, tirs et bonus. */
+  constructor(riders, rng = Math.random, map = null) {
     this.rng = rng;
     this.time = 0;
     this.grid = new Uint8Array(W * H); // 0 = libre, sinon numéro du pilote + 1
+    this.map = map;
+    if (map) this.grid.set(map.cells);
+    this.bombs = []; this.blasts = []; this.items = [];
+    this.nextItem = 4;
     this.events = [];
     this.over = null; // 'win' | 'lose' | 'draw'
     this.riders = riders.map((r, id) => ({
       id, team: r.team, brain: r.brain ?? null, x: r.x, z: r.z, dir: r.dir, t: 0,
       alive: true, energy: 0.6, wantBoost: false, boosting: false, queue: [], grace: GRACE,
       points: [{ x: r.x, z: r.z, dir: r.dir }], cells: [], tail: 0, clearAt: 0, cleared: false,
+      bombs: 1, power: 5, shots: map ? 1 : 0, out: 0,
     }));
     for (const r of this.riders) this.claim(r);
   }
@@ -50,7 +65,10 @@ export class Game {
     this.grid[i] = r.id + 1;
     r.cells.push(i);
     // Le ruban s'efface par la queue : r.tail est la première case encore dangereuse.
-    while (r.cells.length - r.tail > TRAIL + this.time * GROW) this.grid[r.cells[r.tail++]] = 0;
+    while (r.cells.length - r.tail > TRAIL + this.time * GROW) {
+      const c = r.cells[r.tail++];
+      if (c >= 0) this.grid[c] = 0;
+    }
   }
 
   /** Demande un virage. Les demandes s'empilent pour permettre un demi-tour rapide. */
@@ -68,6 +86,125 @@ export class Game {
     this.events.push({ type: 'turn', id: r.id, x: r.x, z: r.z });
   }
 
+  // ---------- Bombes, tirs, bonus ----------
+
+  /** Retire une case de ruban, sans toucher au reste. */
+  cut(i) {
+    const r = this.riders[this.grid[i] - 1];
+    r.cells[r.cells.lastIndexOf(i)] = -1; // une case trouée n'appartient plus au ruban
+    this.grid[i] = 0;
+  }
+
+  /** Démolit un mur ou une caisse entière ; une caisse libère souvent un bonus. */
+  raze(i) {
+    const kind = this.grid[i];
+    if (kind !== WALL && kind !== CRATE) return;
+    this.grid[i] = 0;
+    this.events.push({ type: 'raze', i });
+    if (kind === WALL) return;
+    const x = i % W, z = (i / W) | 0;
+    let first = true;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const a = x + dx, b = z + dz;
+      if (a >= 0 && b >= 0 && a < W && b < H && this.grid[b * W + a] === CRATE) { this.raze(b * W + a); first = false; }
+    }
+    if (first && this.rng() < 0.75) this.offer(x, z); // une seule fois par caisse
+  }
+
+  offer(x, z) {
+    this.items.push({ x, z, kind: KINDS[Math.floor(this.rng() * KINDS.length)] });
+  }
+
+  drop(r) {
+    if (!this.map || this.over || !r.alive || r.out >= r.bombs) return false;
+    if (this.bombs.some((b) => b.x === r.x && b.z === r.z)) return false;
+    r.out++;
+    this.bombs.push({ x: r.x, z: r.z, id: r.id, power: r.power, at: this.time + FUSE });
+    this.events.push({ type: 'bomb', id: r.id });
+    return true;
+  }
+
+  explode(b) {
+    this.riders[b.id].out--;
+    const cells = [b.z * W + b.x], arms = [0, 0, 0, 0];
+    DIRS.forEach(([dx, dz], d) => {
+      for (let n = 1; n <= b.power; n++) {
+        const x = b.x + dx * n, z = b.z + dz * n;
+        if (x < 0 || z < 0 || x >= W || z >= H) break;
+        const i = z * W + x, solid = this.grid[i] === WALL || this.grid[i] === CRATE;
+        if (solid) this.raze(i);
+        cells.push(i); arms[d] = n;
+        if (solid) break; // un mur arrête le souffle et y perd une case
+      }
+    });
+    const hit = new Set(cells);
+    for (const r of this.riders) if (r.alive && hit.has(r.z * W + r.x)) this.crash(r);
+    for (const i of cells) {
+      if (this.grid[i] > 0 && this.grid[i] < BLAST) this.cut(i);
+      if (this.grid[i] < CRATE) this.grid[i] = BLAST + b.id;
+    }
+    for (const o of this.bombs) if (hit.has(o.z * W + o.x)) o.at = Math.min(o.at, this.time + 0.06); // réaction en chaîne
+    this.blasts.push({ x: b.x, z: b.z, id: b.id, cells, arms, start: this.time, at: this.time + LINGER });
+    this.events.push({ type: 'blast', id: b.id, x: b.x, z: b.z, power: b.power });
+  }
+
+  /** Une case bientôt soufflée par une bombe ? */
+  threat(x, z) {
+    return this.bombs.some((b) => b.at - this.time < 0.75 && ((b.x === x && Math.abs(b.z - z) <= b.power) || (b.z === z && Math.abs(b.x - x) <= b.power)));
+  }
+
+  /** Tire droit devant : désintègre le premier mur ou ruban rencontré, sur une largeur suffisante pour passer. */
+  fire(r) {
+    if (!r.alive || this.over || r.shots <= 0) return false;
+    r.shots--;
+    const [dx, dz] = DIRS[r.dir];
+    let x = r.x + dx, z = r.z + dz, n = 1;
+    const inside = () => x >= 0 && z >= 0 && x < W && z < H;
+    while (n < REACH && inside() && !this.grid[z * W + x]) { x += dx; z += dz; n++; }
+    this.events.push({ type: 'shot', id: r.id, x: r.x, z: r.z, tx: x, tz: z });
+    if (!inside() || !this.grid[z * W + x]) return true;
+    const heads = new Set(this.riders.filter((o) => o.alive).map((o) => o.z * W + o.x));
+    for (let deep = 0; deep < 5; deep++) for (let side = -1; side <= 1; side++) {
+      const a = x + dx * deep + dz * side, b = z + dz * deep + dx * side;
+      if (a < 0 || b < 0 || a >= W || b >= H) continue;
+      const i = b * W + a, v = this.grid[i];
+      if (v >= CRATE) this.raze(i);
+      else if (v > 0 && v < BLAST && !heads.has(i)) { this.cut(i); this.events.push({ type: 'raze', i, id: v - 1 }); }
+    }
+    return true;
+  }
+
+  /** Mèches, murs de souffle, apparition et ramassage des bonus. */
+  arsenal() {
+    for (const b of this.bombs.filter((o) => this.time >= o.at)) {
+      this.bombs.splice(this.bombs.indexOf(b), 1);
+      this.explode(b);
+    }
+    this.blasts = this.blasts.filter((b) => {
+      if (this.time < b.at) return true;
+      for (const i of b.cells) {
+        // Un souffle plus récent du même pilote peut encore occuper la case.
+        const newer = this.blasts.some((o) => o !== b && o.id === b.id && o.at > this.time && o.cells.includes(i));
+        if (this.grid[i] === BLAST + b.id && !newer) this.grid[i] = 0;
+      }
+      return false;
+    });
+    if (this.time >= this.nextItem) {
+      this.nextItem = this.time + 4;
+      const x = Math.floor(this.rng() * W), z = Math.floor(this.rng() * H);
+      if (this.items.length < 7 && !this.grid[z * W + x]) this.offer(x, z);
+    }
+  }
+
+  collect(r) {
+    this.items = this.items.filter((it) => {
+      if (Math.abs(it.x - r.x) > 1 || Math.abs(it.z - r.z) > 1) return true;
+      r[it.kind] = Math.min(MAX[it.kind], r[it.kind] + (it.kind === 'power' ? 3 : it.kind === 'shots' ? 2 : 1));
+      this.events.push({ type: 'take', id: r.id, kind: it.kind, x: it.x, z: it.z });
+      return false;
+    });
+  }
+
   decide(r) {
     if (r.brain) r.brain(this, r);
     if (r.queue.length) this.turn(r, r.queue.shift());
@@ -77,12 +214,13 @@ export class Game {
     if (this.over) return;
     if (this.time === 0) for (const r of this.riders) this.decide(r);
     this.time += dt;
+    if (this.map) this.arsenal();
     this.flip = !this.flip; // ordre alterné : personne n'est toujours servi en premier
     for (const r of this.flip ? this.riders : this.riders.toReversed()) {
       if (r.alive) this.move(r, dt);
       else if (!r.cleared && this.time >= r.clearAt) {
         r.cleared = true;
-        for (const i of r.cells) if (this.grid[i] === r.id + 1) this.grid[i] = 0;
+        for (const i of r.cells) if (i >= 0 && this.grid[i] === r.id + 1) this.grid[i] = 0;
         this.events.push({ type: 'clear', id: r.id });
       }
     }
@@ -117,6 +255,7 @@ export class Game {
     r.x += dx; r.z += dz;
     r.grace = GRACE;
     this.claim(r);
+    if (this.map) this.collect(r);
     if (this.blocked(r.x + dz, r.z + dx) || this.blocked(r.x - dz, r.z - dx)) {
       r.energy = Math.min(1, r.energy + GRAZE);
       this.events.push({ type: 'graze', id: r.id });

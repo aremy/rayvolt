@@ -43,7 +43,7 @@ const walls = (g, p) => DIRS.reduce((n, [dx, dz]) => n + g.blocked(p.x + dx, p.z
 
 /** Risque de choc frontal : une tête adverse peut atteindre cette case, ou l'une de ses voisines, en même temps. */
 function danger(g, r, p) {
-  let risk = 0;
+  let risk = g.map && g.threat(p.x, p.z) ? 1 : 0;
   for (const o of g.riders) {
     if (o === r || !o.alive) continue;
     const [dx, dz] = DIRS[o.dir];
@@ -53,12 +53,32 @@ function danger(g, r, p) {
   return risk;
 }
 
+/** Bombes et tirs : lâcher une bombe quand un ennemi est proche, tirer quand un mur ferme la route. */
+function arms(g, r, foe, nerve) {
+  if (!g.map) return;
+  if (r.shots && ray(g, r, r.dir, 4) < 4 && (choices(g, r).length < 2 || g.rng() < nerve)) g.fire(r);
+  const near = foe ? Math.abs(foe.x - r.x) + Math.abs(foe.z - r.z) : 99;
+  // Jamais dans une impasse : il faut de la place devant soi pour s'éloigner.
+  if (g.time > 2 && r.out < r.bombs && ray(g, r, r.dir, 10) === 10 && g.rng() < (near < 16 ? nerve : nerve / 12)) g.drop(r);
+}
+
+/** Bonus proche, visible en ligne droite dans cette direction. */
+function lure(g, r, d) {
+  const [dx, dz] = DIRS[d];
+  for (const it of g.items) {
+    const ax = it.x - r.x, az = it.z - r.z, along = ax * dx + az * dz, off = Math.abs(ax * dz) + Math.abs(az * dx);
+    if (along > 0 && along < 16 && off <= 1) return 25;
+  }
+  return 0;
+}
+
 /** Novice : voit court, tourne un peu au hasard et a des absences. */
 function novice() {
   let absent = 0;
   return (g, r) => {
     if (absent > 0) { absent--; return; }
-    if (g.time > 3 && g.rng() < 0.012) { absent = 5; return; }
+    arms(g, r, null, 0.03);
+    if (g.time > 3 && g.rng() < 0.022) { absent = 5; return; }
     const opts = choices(g, r);
     if (!opts.length) return;
     const sight = 1 + Math.floor(g.rng() * 4);
@@ -74,18 +94,22 @@ function novice() {
 function pilot() {
   let wait = 0;
   return (g, r) => {
-    const opts = choices(g, r);
+    let opts = choices(g, r);
+    if (!opts.length && g.fire(r)) opts = choices(g, r);
     if (!opts.length) return;
     if (--wait > 0 && ray(g, r, r.dir, 2) === 2) return;
     wait = 3;
-    const foe = target(g, r);
+    // Un seul chasseur à la fois : les autres occupent le terrain.
+    const hunter = g.riders.find((o) => o.alive && o.team === r.team) === r;
+    const foe = hunter ? target(g, r) : null;
+    arms(g, r, target(g, r), 0.12);
     const lead = 5 + r.id * 3;
     const [fx, fz] = foe ? DIRS[foe.dir] : [0, 0];
     let best = r.dir, top = -Infinity;
     for (const d of opts) {
       const p = ahead(r, d);
       const room = territory(g, [p], 260)[0];
-      let score = Math.min(room, 260) + (d === r.dir ? 6 : 0) + g.rng() * 8 - danger(g, r, p) * 160;
+      let score = Math.min(room, 260) + (d === r.dir ? 6 : 0) + g.rng() * 8 - danger(g, r, p) * 160 + lure(g, r, d);
       if (foe) score -= 1.4 * (Math.abs(p.x + DIRS[d][0] * 4 - foe.x - fx * lead) + Math.abs(p.z + DIRS[d][1] * 4 - foe.z - fz * lead));
       if (score > top) { top = score; best = d; }
     }
@@ -98,9 +122,11 @@ function pilot() {
 /** As : raisonne en territoire, réduit celui du joueur et accélère pour fermer la porte. */
 function ace() {
   return (g, r) => {
-    const opts = choices(g, r);
+    let opts = choices(g, r);
+    if (!opts.length && g.fire(r)) opts = choices(g, r);
     if (!opts.length) return;
     const foe = target(g, r);
+    arms(g, r, foe, 0.2);
     const others = g.riders.filter((o) => o.alive && o !== r && o !== foe);
     let best = opts[0], top = -Infinity;
     for (const d of opts) {
@@ -112,7 +138,7 @@ function ace() {
       // Place totale accessible : recalculée seulement si elle risque d'être petite.
       const alone = sealed || own >= 90 ? own : territory(g, [p])[0];
       let score = own - 1.1 * theirs + (d === r.dir ? 1.5 : 0);
-      score -= danger(g, r, p) * 500;
+      score -= danger(g, r, p) * 500 - lure(g, r, d);
       if (alone < 90) score += alone * 6 - 700;      // ne pas s'enfermer
       if (sealed) score += walls(g, p) * 2.5; // seul dans sa poche : la remplir serré
       if (score > top) { top = score; best = d; }

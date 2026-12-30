@@ -41,11 +41,18 @@
 
 <section id="hud">
   <div id="score"><span id="mine"></span><span id="theirs"></span></div>
+  <div id="kit">
+    <span><svg viewBox="0 0 20 20"><path fill="#ffb21f" d="M10 1L18 10L10 19L2 10Z"/></svg><b></b></span>
+    <span><svg viewBox="0 0 20 20"><path fill="#c6ff2e" d="M8 1H12V8H19V12H12V19H8V12H1V8H8Z"/></svg><b></b></span>
+    <span><svg viewBox="0 0 20 20"><path fill="#f3ecff" d="M10 1L17 9H3ZM10 10L17 18H3Z"/></svg><b></b></span>
+  </div>
   <div id="boostbar"><i></i></div>
 </section>
 <div id="call" aria-live="polite"></div>
 <section id="panel"><div class="list" role="menu"></div></section>
 <button id="touchBoost" tabindex="-1" aria-label="Boost"><svg viewBox="0 0 40 40"><path d="M10 28L20 18L30 28M10 18L20 8L30 18"/></svg></button>
+<button id="touchBomb" class="arm" tabindex="-1" aria-label="Bombe"><svg viewBox="0 0 40 40"><path d="M20 8L31 20L20 32L9 20Z"/></svg></button>
+<button id="touchFire" class="arm" tabindex="-1" aria-label="Tir"><svg viewBox="0 0 40 40"><path d="M20 7L31 19H9ZM20 21L31 33H9Z"/></svg></button>
 <button id="touchPause" tabindex="-1" aria-label="Pause"><svg viewBox="0 0 40 40"><path d="M15 11V29M25 11V29"/></svg></button>
 <div id="hint"></div>
 <script type="module" src="js/main.js"></script>

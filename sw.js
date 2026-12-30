@@ -11,6 +11,7 @@ const FILES = [
   'assets/tektur-800.woff2',
   'css/style.css',
   'js/ai.js',
+  'js/city.js',
   'js/engine.js',
   'js/main.js',
   'js/modes.js',
